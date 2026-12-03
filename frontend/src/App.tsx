@@ -271,7 +271,8 @@ function TaskDetailsDialog({ task, projects, users, token, canManage, canEditDes
   const [form, setForm] = useState<TaskDetailsForm>({ description: '', projectId: '', assigneeId: '' });
 
   useEffect(() => {
-    if (!task) return;
+    if (!task)
+      return;
     setForm({
       description: task.description,
       projectId: typeof task.project === 'string' ? task.project : task.project._id,
@@ -281,7 +282,8 @@ function TaskDetailsDialog({ task, projects, users, token, canManage, canEditDes
     setSaveError('');
   }, [task?._id]);
 
-  if (!task) return null;
+  if (!task)
+    return null;
   const currentTask = task;
   const projectLabel = typeof task.project === 'string' ? task.project : `${task.project.name} (${task.project.key})`;
   const creatorLabel = typeof task.createdBy === 'string' ? task.createdBy : `${task.createdBy.name} · ${task.createdBy.email}`;
@@ -336,7 +338,8 @@ function TaskDetailsDialog({ task, projects, users, token, canManage, canEditDes
   }
 
   async function uploadAttachment() {
-    if (!attachmentFiles.length) return;
+    if (!attachmentFiles.length)
+      return;
     setUploading(true);
     setSaveError('');
     try {
@@ -587,74 +590,74 @@ function AdminUserTaskCard({
           <AccordionDetails id={`user-tasks-${id}-content`} sx={{ px: 1.5, pt: 0 }}>
             <Stack spacing={1}>
               {groupedTasks.map(({ urgency, tasks: urgencyTasks }) => (
-              <Accordion
-                key={urgency}
-                disableGutters
-                elevation={0}
-                defaultExpanded={false}
-                sx={{ border: 1, borderColor: 'divider', borderRadius: 1, '&:before': { display: 'none' } }}
-              >
-                <AccordionSummary
-                  expandIcon={<ExpandMoreRoundedIcon />}
-                  id={`user-urgency-${id}-${urgency.toLowerCase()}-header`}
-                  aria-controls={`user-urgency-${id}-${urgency.toLowerCase()}-content`}
-                  aria-label={`Expand or collapse ${urgency} urgency tasks`}
-                  sx={{ minHeight: 48, px: 1, '& .MuiAccordionSummary-content': { my: 1 } }}
+                <Accordion
+                  key={urgency}
+                  disableGutters
+                  elevation={0}
+                  defaultExpanded={false}
+                  sx={{ border: 1, borderColor: 'divider', borderRadius: 1, '&:before': { display: 'none' } }}
                 >
-                  <Chip label={urgency} color={urgencyColors[urgency]} size="small" />
-                  <Typography variant="caption" color="text.secondary" sx={{ ml: 1, alignSelf: 'center' }}>
-                    {urgencyTasks.length} tasks
-                  </Typography>
-                </AccordionSummary>
-                <AccordionDetails id={`user-urgency-${id}-${urgency.toLowerCase()}-content`} sx={{ px: 1.5, pt: 0 }}>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 0.75, mb: 1 }}>
-                    {columns.map((status) => {
-                      const count = urgencyTasks.filter((task) => task.status === status).length;
-                      return (
-                        <Stack
-                          key={status}
-                          direction="row"
-                          alignItems="center"
-                          justifyContent="space-between"
-                          sx={{ bgcolor: 'action.hover', borderRadius: 1, px: 1, py: 0.5 }}
-                        >
-                          <Typography variant="caption" color="text.secondary" noWrap>{status}</Typography>
-                          <Typography variant="caption" fontWeight={700}>{count}</Typography>
-                        </Stack>
-                      );
-                    })}
-                  </Box>
-                  {urgencyTasks.length === 0 ? (
-                    <Typography variant="body2" color="text.secondary" py={1}>No tasks in this urgency group.</Typography>
-                  ) : (
-                    <Stack divider={<Divider flexItem />} spacing={0}>
-                      {urgencyTasks.map((task) => {
-                        const project = typeof task.project === 'string'
-                          ? projects.find((item) => item._id === task.project)
-                          : task.project;
+                  <AccordionSummary
+                    expandIcon={<ExpandMoreRoundedIcon />}
+                    id={`user-urgency-${id}-${urgency.toLowerCase()}-header`}
+                    aria-controls={`user-urgency-${id}-${urgency.toLowerCase()}-content`}
+                    aria-label={`Expand or collapse ${urgency} urgency tasks`}
+                    sx={{ minHeight: 48, px: 1, '& .MuiAccordionSummary-content': { my: 1 } }}
+                  >
+                    <Chip label={urgency} color={urgencyColors[urgency]} size="small" />
+                    <Typography variant="caption" color="text.secondary" sx={{ ml: 1, alignSelf: 'center' }}>
+                      {urgencyTasks.length} tasks
+                    </Typography>
+                  </AccordionSummary>
+                  <AccordionDetails id={`user-urgency-${id}-${urgency.toLowerCase()}-content`} sx={{ px: 1.5, pt: 0 }}>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 0.75, mb: 1 }}>
+                      {columns.map((status) => {
+                        const count = urgencyTasks.filter((task) => task.status === status).length;
                         return (
-                          <Box key={task._id} py={1}>
-                            <Typography variant="caption" color="text.secondary" display="block">{task.number}</Typography>
-                            <Typography variant="body2" fontWeight={600}>{task.title}</Typography>
-                            <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1} mt={0.5}>
-                              <Typography variant="caption" color="text.secondary" noWrap>
-                                {project ? `${project.key} · ${project.name}` : 'Project unavailable'}
-                              </Typography>
-                              <Chip label={task.status} size="small" variant="outlined" />
-                            </Stack>
-                            <Typography variant="caption" color="text.secondary" display="block" mt={0.5}>
-                              Created: {formatTaskDate(task.createdAt)}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary" display="block">
-                              Last updated: {formatTaskDate(task.updatedAt)}
-                            </Typography>
-                          </Box>
+                          <Stack
+                            key={status}
+                            direction="row"
+                            alignItems="center"
+                            justifyContent="space-between"
+                            sx={{ bgcolor: 'action.hover', borderRadius: 1, px: 1, py: 0.5 }}
+                          >
+                            <Typography variant="caption" color="text.secondary" noWrap>{status}</Typography>
+                            <Typography variant="caption" fontWeight={700}>{count}</Typography>
+                          </Stack>
                         );
                       })}
-                    </Stack>
-                  )}
-                </AccordionDetails>
-              </Accordion>
+                    </Box>
+                    {urgencyTasks.length === 0 ? (
+                      <Typography variant="body2" color="text.secondary" py={1}>No tasks in this urgency group.</Typography>
+                    ) : (
+                      <Stack divider={<Divider flexItem />} spacing={0}>
+                        {urgencyTasks.map((task) => {
+                          const project = typeof task.project === 'string'
+                            ? projects.find((item) => item._id === task.project)
+                            : task.project;
+                          return (
+                            <Box key={task._id} py={1}>
+                              <Typography variant="caption" color="text.secondary" display="block">{task.number}</Typography>
+                              <Typography variant="body2" fontWeight={600}>{task.title}</Typography>
+                              <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1} mt={0.5}>
+                                <Typography variant="caption" color="text.secondary" noWrap>
+                                  {project ? `${project.key} · ${project.name}` : 'Project unavailable'}
+                                </Typography>
+                                <Chip label={task.status} size="small" variant="outlined" />
+                              </Stack>
+                              <Typography variant="caption" color="text.secondary" display="block" mt={0.5}>
+                                Created: {formatTaskDate(task.createdAt)}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                Last updated: {formatTaskDate(task.updatedAt)}
+                              </Typography>
+                            </Box>
+                          );
+                        })}
+                      </Stack>
+                    )}
+                  </AccordionDetails>
+                </Accordion>
               ))}
             </Stack>
           </AccordionDetails>
@@ -769,7 +772,8 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
   );
 
   const loadData = useCallback(async () => {
-    if (!token) return;
+    if (!token)
+      return;
     setBusy(true);
     setTasksLoadFailed(false);
     setError('');
@@ -819,7 +823,8 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
   }
 
   async function updateTask(task: Task, status: TaskStatus) {
-    if (savingTaskId) return;
+    if (savingTaskId)
+      return;
     setSavingTaskId(task._id);
     try {
       const updated = await apiRequest<Task>(`/tasks/${task._id}`, { token, method: 'PATCH', body: JSON.stringify({ status }) });
@@ -1045,7 +1050,8 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
                     draggable
                     title="Drag to move this task to another column"
                     onClick={(event) => {
-                      if (event.target instanceof HTMLElement && event.target.closest('.MuiInputBase-root')) return;
+                      if (event.target instanceof HTMLElement && event.target.closest('.MuiInputBase-root'))
+                        return;
                       setSelectedTask(task);
                     }}
                     onDragStart={(event) => {

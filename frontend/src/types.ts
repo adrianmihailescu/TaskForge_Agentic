@@ -1,6 +1,11 @@
 export type TaskStatus = 'Backlog' | 'To Do' | 'In Progress' | 'Testing' | 'Done';
 export type TaskPriority = 'Low' | 'Medium' | 'High' | 'Critical';
 
+export interface ApiRequestOptions extends Omit<RequestInit, 'headers'> {
+  token?: string;
+  headers?: HeadersInit;
+}
+
 export interface Project {
   _id: string;
   name: string;
