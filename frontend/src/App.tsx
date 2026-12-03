@@ -422,12 +422,14 @@ const urgencyColors: Record<TaskPriority, 'error' | 'warning' | 'info' | 'succes
 };
 
 function AdminUserTaskCard({
+  id,
   name,
   role,
   tasks,
   projects,
   avatarLabel,
 }: {
+  id: string;
   name: string;
   role: string;
   tasks: Task[];
@@ -436,6 +438,8 @@ function AdminUserTaskCard({
 }) {
   const projectIds = new Set(tasks.map((task) => typeof task.project === 'string' ? task.project : task.project._id));
   const initials = avatarLabel || name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  const groupedTasks = urgencyLevels
+    .map((urgency) => ({ urgency, tasks: tasks.filter((task) => task.priority === urgency) }));
 
   return (
     <Paper elevation={0} sx={{ p: 2, border: 1, borderColor: 'divider' }}>
@@ -445,39 +449,104 @@ function AdminUserTaskCard({
           <Typography fontWeight={700} noWrap>{name}</Typography>
           <Typography variant="caption" color="text.secondary">{role}</Typography>
         </Box>
-        <Chip label={`${tasks.length} tasks`} size="small" />
       </Stack>
       <Stack direction="row" spacing={0.75} mb={1.5}>
         <Chip label={`${projectIds.size} projects`} size="small" variant="outlined" />
       </Stack>
-      {tasks.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" py={1}>No tasks match this urgency filter.</Typography>
-      ) : (
-        <Stack divider={<Divider flexItem />} spacing={0}>
-          {tasks.map((task) => {
-            const project = typeof task.project === 'string'
-              ? projects.find((item) => item._id === task.project)
-              : task.project;
-            return (
-              <Box key={task._id} py={1}>
-                <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
-                  <Box minWidth={0}>
-                    <Typography variant="caption" color="text.secondary" display="block">{task.number}</Typography>
-                    <Typography variant="body2" fontWeight={600}>{task.title}</Typography>
-                  </Box>
-                  <Chip label={task.priority} color={urgencyColors[task.priority]} size="small" />
-                </Stack>
-                <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1} mt={0.5}>
-                  <Typography variant="caption" color="text.secondary" noWrap>
-                    {project ? `${project.key} · ${project.name}` : 'Project unavailable'}
+      <Accordion
+        disableGutters
+        elevation={0}
+        defaultExpanded={false}
+        sx={{ border: 1, borderColor: 'divider', borderRadius: 1, '&:before': { display: 'none' } }}
+      >
+        <AccordionSummary
+          expandIcon={<ExpandMoreRoundedIcon />}
+          id={`user-tasks-${id}-header`}
+          aria-controls={`user-tasks-${id}-content`}
+          aria-label="Expand or collapse tasks grouped by urgency"
+          sx={{ minHeight: 48, px: 1, '& .MuiAccordionSummary-content': { my: 1 } }}
+        >
+          <Typography variant="body2" fontWeight={600}>Tasks grouped by urgency</Typography>
+          <Chip label={tasks.length} size="small" sx={{ ml: 'auto', mr: 1 }} />
+        </AccordionSummary>
+        <AccordionDetails id={`user-tasks-${id}-content`} sx={{ px: 1.5, pt: 0 }}>
+          {tasks.length === 0 && (
+            <Typography variant="body2" color="text.secondary" py={1}>No tasks match this urgency filter.</Typography>
+          )}
+          <Stack spacing={1}>
+            {groupedTasks.map(({ urgency, tasks: urgencyTasks }) => (
+              <Accordion
+                key={urgency}
+                disableGutters
+                elevation={0}
+                defaultExpanded={false}
+                sx={{ border: 1, borderColor: 'divider', borderRadius: 1, '&:before': { display: 'none' } }}
+              >
+                <AccordionSummary
+                  expandIcon={<ExpandMoreRoundedIcon />}
+                  id={`user-urgency-${id}-${urgency.toLowerCase()}-header`}
+                  aria-controls={`user-urgency-${id}-${urgency.toLowerCase()}-content`}
+                  aria-label={`Expand or collapse ${urgency} urgency tasks`}
+                  sx={{ minHeight: 48, px: 1, '& .MuiAccordionSummary-content': { my: 1 } }}
+                >
+                  <Chip label={urgency} color={urgencyColors[urgency]} size="small" />
+                  <Typography variant="caption" color="text.secondary" sx={{ ml: 1, alignSelf: 'center' }}>
+                    {urgencyTasks.length} tasks
                   </Typography>
-                  <Chip label={task.status} size="small" variant="outlined" />
-                </Stack>
-              </Box>
-            );
-          })}
-        </Stack>
-      )}
+                </AccordionSummary>
+                <AccordionDetails id={`user-urgency-${id}-${urgency.toLowerCase()}-content`} sx={{ px: 1.5, pt: 0 }}>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 0.75, mb: 1 }}>
+                    {columns.map((status) => {
+                      const count = urgencyTasks.filter((task) => task.status === status).length;
+                      return (
+                        <Stack
+                          key={status}
+                          direction="row"
+                          alignItems="center"
+                          justifyContent="space-between"
+                          sx={{ bgcolor: 'action.hover', borderRadius: 1, px: 1, py: 0.5 }}
+                        >
+                          <Typography variant="caption" color="text.secondary" noWrap>{status}</Typography>
+                          <Typography variant="caption" fontWeight={700}>{count}</Typography>
+                        </Stack>
+                      );
+                    })}
+                  </Box>
+                  {urgencyTasks.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary" py={1}>No tasks in this urgency group.</Typography>
+                  ) : (
+                    <Stack divider={<Divider flexItem />} spacing={0}>
+                      {urgencyTasks.map((task) => {
+                        const project = typeof task.project === 'string'
+                          ? projects.find((item) => item._id === task.project)
+                          : task.project;
+                        return (
+                          <Box key={task._id} py={1}>
+                            <Typography variant="caption" color="text.secondary" display="block">{task.number}</Typography>
+                            <Typography variant="body2" fontWeight={600}>{task.title}</Typography>
+                            <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1} mt={0.5}>
+                              <Typography variant="caption" color="text.secondary" noWrap>
+                                {project ? `${project.key} · ${project.name}` : 'Project unavailable'}
+                              </Typography>
+                              <Chip label={task.status} size="small" variant="outlined" />
+                            </Stack>
+                            <Typography variant="caption" color="text.secondary" display="block" mt={0.5}>
+                              Created: {formatTaskDate(task.createdAt)}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              Last updated: {formatTaskDate(task.updatedAt)}
+                            </Typography>
+                          </Box>
+                        );
+                      })}
+                    </Stack>
+                  )}
+                </AccordionDetails>
+              </Accordion>
+            ))}
+          </Stack>
+        </AccordionDetails>
+      </Accordion>
     </Paper>
   );
 }
@@ -536,6 +605,7 @@ function AdminOverview({ projects, tasks, users }: { projects: Project[]; tasks:
         {visibleUsers.map((user) => (
           <AdminUserTaskCard
             key={user._id}
+            id={user._id}
             name={user.name}
             role={user.role.replaceAll('_', ' ')}
             projects={projects}
@@ -544,6 +614,7 @@ function AdminOverview({ projects, tasks, users }: { projects: Project[]; tasks:
         ))}
         {(userFilter === 'all' || userFilter === 'unassigned') && unassignedTasks.length > 0 && (
           <AdminUserTaskCard
+            id="unassigned"
             name="Unassigned tasks"
             role="No assignee"
             avatarLabel="—"
