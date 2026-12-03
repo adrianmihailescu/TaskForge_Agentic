@@ -8,10 +8,10 @@ import './styles.css';
 
 const theme = createTheme({
   palette: {
-    mode: 'dark',
-    primary: { main: '#818cf8' },
-    secondary: { main: '#34d399' },
-    background: { default: '#0b1020', paper: '#141b2d' },
+    mode: 'light',
+    primary: { main: '#2583c5' },
+    secondary: { main: '#36a98a' },
+    background: { default: '#edf6fc', paper: '#ffffff' },
   },
   shape: { borderRadius: 12 },
   typography: { fontFamily: '"Inter", "Segoe UI", sans-serif' },
