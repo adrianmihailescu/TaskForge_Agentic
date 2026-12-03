@@ -19,7 +19,8 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
       return res.status(401).json({ message: 'Your session is invalid or has expired.' });
     }
     const user = await User.findById(payload.sub).select('name email role organization');
-    if (!user) return res.status(401).json({ message: 'This account is no longer available.' });
+    if (!user)
+      return res.status(401).json({ message: 'This account is no longer available.' });
     req.user = user;
     return next();
   } catch (error) {

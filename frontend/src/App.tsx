@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, AppBar, Avatar, Badge, Box, Button, Chip, CircularProgress, Container,
   Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, List, ListItemButton, ListItemText, Popover, Snackbar,
@@ -640,6 +640,7 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
   const [workflowError, setWorkflowError] = useState('');
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
   const [dropTargetStatus, setDropTargetStatus] = useState<TaskStatus | null>(null);
+  const forbiddenDropStatusRef = useRef<TaskStatus | null>(null);
   const [dialog, setDialog] = useState<'task' | 'project' | ''>('');
   const [notice, setNotice] = useState('');
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
@@ -744,6 +745,9 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
   const canDropInColumn = (status: TaskStatus) => draggingTask
     ? canDropTaskInColumn(draggingTask, status, session?.user.role, session?.user.id)
     : false;
+  const showForbiddenMove = (task: Task, status: TaskStatus) => {
+    setWorkflowError(`Your role cannot move this task from ${task.status} to ${status}.`);
+  };
   const visibleTasks = selectedStatus ? tasks.filter((task) => task.status === selectedStatus) : tasks;
   const groupedTasks = selectedStatus
     ? [{ status: selectedStatus, items: visibleTasks }]
@@ -869,6 +873,7 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
                   const canDrop = canDropInColumn(status);
                   event.dataTransfer.dropEffect = canDrop ? 'move' : 'none';
                   setDropTargetStatus(canDrop ? status : null);
+                  forbiddenDropStatusRef.current = draggingTask && !canDrop ? status : null;
                 }}
                 onDragLeave={(event) => {
                   if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
@@ -892,9 +897,16 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
                     onDragStart={(event) => {
                       event.dataTransfer.setData('text/plain', task._id);
                       event.dataTransfer.effectAllowed = 'move';
+                      forbiddenDropStatusRef.current = null;
+                      setWorkflowError('');
                       setDraggingTaskId(task._id);
                     }}
                     onDragEnd={() => {
+                      const forbiddenStatus = forbiddenDropStatusRef.current;
+                      if (forbiddenStatus && forbiddenStatus !== task.status) {
+                        showForbiddenMove(task, forbiddenStatus);
+                      }
+                      forbiddenDropStatusRef.current = null;
                       setDraggingTaskId(null);
                       setDropTargetStatus(null);
                     }}

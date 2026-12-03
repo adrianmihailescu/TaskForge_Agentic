@@ -44,3 +44,13 @@ npm test
 ```
 
 `npm test` runs the backend authorization tests. API requests other than registration and login require a bearer token. See [docs/api.md](docs/api.md) and [docs/database.md](docs/database.md) for the initial API and data model.
+
+* tasks and projects
+![alt text](docs/images/image.png)
+![alt text](docs/images/image1.png)
+
+* workflow
+![alt text](docs/images/image2.png)
+
+* admin panel
+![alt text](docs/images/image3.png)
