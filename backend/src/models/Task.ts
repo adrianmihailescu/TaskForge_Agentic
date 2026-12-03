@@ -1,7 +1,9 @@
-import mongoose from 'mongoose';
+import mongoose, { type InferSchemaType } from 'mongoose';
 
-export const taskStatuses = ['Backlog', 'To Do', 'In Progress', 'Testing', 'Done'];
-export const taskPriorities = ['Low', 'Medium', 'High', 'Critical'];
+export const taskStatuses = ['Backlog', 'To Do', 'In Progress', 'Testing', 'Done'] as const;
+export type TaskStatus = (typeof taskStatuses)[number];
+export const taskPriorities = ['Low', 'Medium', 'High', 'Critical'] as const;
+export type TaskPriority = (typeof taskPriorities)[number];
 
 const taskSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, maxlength: 200 },
@@ -14,4 +16,5 @@ const taskSchema = new mongoose.Schema({
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true });
 
+export type TaskData = InferSchemaType<typeof taskSchema>;
 export default mongoose.model('Task', taskSchema);

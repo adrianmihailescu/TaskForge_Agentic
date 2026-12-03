@@ -1,6 +1,6 @@
 # TaskForge
 
-TaskForge is a project and task management starter built with React, Express, and MongoDB. AI-assisted development guidance lives in `.github/agents`, `.github/instructions`, and `.github/prompts`.
+TaskForge is a TypeScript project and task management starter built with React, Express, and MongoDB. AI-assisted development guidance lives in `.github/agents`, `.github/instructions`, and `.github/prompts`.
 
 ## Requirements
 
@@ -9,7 +9,7 @@ TaskForge is a project and task management starter built with React, Express, an
 
 ## Run locally
 
-1. Copy `.env.example` to `.env` and set a unique `JWT_SECRET` (at least 32 characters).
+1. Copy `backend/.env.example` to `backend/.env` and set a unique `JWT_SECRET` (at least 32 characters). Keep your existing local `.env` file; it is not tracked by Git.
 2. Start MongoDB with `docker compose up -d mongodb`, or provide your own `MONGODB_URI`.
 3. Install dependencies and start both apps:
 
@@ -29,12 +29,14 @@ To run either app separately, use `npm run dev --workspace frontend` or `npm run
 - Backend role checks for organization admins, project managers, developers, testers, reporters, and viewers.
 - React dashboard with project creation and a task board for viewing, creating, and updating tasks.
 - Markdown agent definitions, repository instructions, and reusable prompts for VS Code / GitHub Copilot.
+- TypeScript source and strict type-checking for both frontend and backend.
 
 The current milestone intentionally focuses on authentication, projects, and tasks. Sprints, comments, attachments, notifications, reporting, and Socket.IO are not implemented yet.
 
 ## Checks
 
 ```sh
+npm run typecheck
 npm run build
 npm test
 ```

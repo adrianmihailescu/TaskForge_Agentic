@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import mongoose, { type InferSchemaType } from 'mongoose';
 
 const projectSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 120 },
@@ -9,4 +9,5 @@ const projectSchema = new mongoose.Schema({
 }, { timestamps: true });
 projectSchema.index({ organization: 1, key: 1 }, { unique: true });
 
+export type ProjectData = InferSchemaType<typeof projectSchema>;
 export default mongoose.model('Project', projectSchema);

@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Alert, AppBar, Avatar, Box, Button, Chip, CircularProgress, Container,
   Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton,
@@ -10,31 +9,73 @@ import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
-import { apiRequest } from './api.js';
-import { clearSession, setSession } from './store.js';
+import { ApiError, apiRequest } from './api.js';
+import { useAppDispatch, useAppSelector } from './hooks.js';
+import { clearSession, setSession, type Session } from './store.js';
 
-const columns = ['Backlog', 'To Do', 'In Progress', 'Testing', 'Done'];
-const priorities = ['Low', 'Medium', 'High', 'Critical'];
+const columns = ['Backlog', 'To Do', 'In Progress', 'Testing', 'Done'] as const;
+type TaskStatus = (typeof columns)[number];
+const priorities = ['Low', 'Medium', 'High', 'Critical'] as const;
+type TaskPriority = (typeof priorities)[number];
+
+interface Project {
+  _id: string;
+  name: string;
+  key: string;
+  description: string;
+}
+
+interface Task {
+  _id: string;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  project: Project | string;
+  assignee: { _id: string; name: string; email: string } | null;
+}
+
+interface TaskForm {
+  title: string;
+  description: string;
+  projectId: string;
+  priority: TaskPriority;
+  status: TaskStatus;
+}
+
+interface ProjectForm {
+  name: string;
+  key: string;
+  description: string;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'An unexpected error occurred.';
+}
+
+function projectKey(task: Task): string {
+  return typeof task.project === 'string' ? 'Task' : task.project?.key || 'Task';
+}
 
 function AuthScreen() {
-  const dispatch = useDispatch();
+  const dispatch = useAppDispatch();
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState({ name: '', email: '', password: '', organizationName: '' });
 
-  async function submit(event) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
     setBusy(true);
     try {
-      const session = await apiRequest(`/auth/${register ? 'register' : 'login'}`, {
+      const session = await apiRequest<Session>(`/auth/${register ? 'register' : 'login'}`, {
         method: 'POST',
         body: JSON.stringify(form),
       });
       dispatch(setSession(session));
     } catch (requestError) {
-      setError(requestError.message);
+      setError(errorMessage(requestError));
     } finally {
       setBusy(false);
     }
@@ -49,10 +90,10 @@ function AuthScreen() {
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <Box component="form" onSubmit={submit}>
           <Stack spacing={2}>
-            {register && <TextField required label="Your name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
-            {register && <TextField required label="Organization" value={form.organizationName} onChange={(e) => setForm({ ...form, organizationName: e.target.value })} />}
-            <TextField required type="email" label="Email" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            <TextField required type="password" label="Password" autoComplete={register ? 'new-password' : 'current-password'} inputProps={{ minLength: 8 }} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+            {register && <TextField required label="Your name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />}
+            {register && <TextField required label="Organization" value={form.organizationName} onChange={(event) => setForm({ ...form, organizationName: event.target.value })} />}
+            <TextField required type="email" label="Email" autoComplete="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} />
+            <TextField required type="password" label="Password" autoComplete={register ? 'new-password' : 'current-password'} inputProps={{ minLength: 8 }} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} />
             <Button type="submit" variant="contained" size="large" disabled={busy}>
               {busy ? <CircularProgress size={22} /> : register ? 'Create workspace' : 'Sign in'}
             </Button>
@@ -66,12 +107,19 @@ function AuthScreen() {
   );
 }
 
-function TaskDialog({ open, onClose, onCreate, projects }) {
-  const [form, setForm] = useState({ title: '', description: '', projectId: '', priority: 'Medium', status: 'To Do' });
+interface TaskDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onCreate: (form: TaskForm) => void;
+  projects: Project[];
+}
+
+function TaskDialog({ open, onClose, onCreate, projects }: TaskDialogProps) {
+  const [form, setForm] = useState<TaskForm>({ title: '', description: '', projectId: '', priority: 'Medium', status: 'To Do' });
   useEffect(() => {
     if (open) setForm((current) => ({ ...current, projectId: projects[0]?._id || '' }));
   }, [open, projects]);
-  function submit(event) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onCreate(form);
     setForm({ title: '', description: '', projectId: '', priority: 'Medium', status: 'To Do' });
@@ -81,12 +129,12 @@ function TaskDialog({ open, onClose, onCreate, projects }) {
       <Box component="form" onSubmit={submit}>
         <DialogTitle>Create a task</DialogTitle>
         <DialogContent><Stack spacing={2} mt={1}>
-          <TextField required autoFocus label="Task title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-          <TextField label="Description" multiline minRows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-          <TextField select required label="Project" value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })}>
+          <TextField required autoFocus label="Task title" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
+          <TextField label="Description" multiline minRows={2} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
+          <TextField select required label="Project" value={form.projectId} onChange={(event) => setForm({ ...form, projectId: event.target.value })}>
             {projects.map((project) => <MenuItem key={project._id} value={project._id}>{project.name}</MenuItem>)}
           </TextField>
-          <TextField select label="Priority" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+          <TextField select label="Priority" value={form.priority} onChange={(event) => setForm({ ...form, priority: event.target.value as TaskPriority })}>
             {priorities.map((priority) => <MenuItem key={priority} value={priority}>{priority}</MenuItem>)}
           </TextField>
         </Stack></DialogContent>
@@ -96,9 +144,15 @@ function TaskDialog({ open, onClose, onCreate, projects }) {
   );
 }
 
-function ProjectDialog({ open, onClose, onCreate }) {
-  const [form, setForm] = useState({ name: '', key: '', description: '' });
-  function submit(event) {
+interface ProjectDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onCreate: (form: ProjectForm) => void;
+}
+
+function ProjectDialog({ open, onClose, onCreate }: ProjectDialogProps) {
+  const [form, setForm] = useState<ProjectForm>({ name: '', key: '', description: '' });
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onCreate(form);
     setForm({ name: '', key: '', description: '' });
@@ -108,9 +162,9 @@ function ProjectDialog({ open, onClose, onCreate }) {
       <Box component="form" onSubmit={submit}>
         <DialogTitle>Create a project</DialogTitle>
         <DialogContent><Stack spacing={2} mt={1}>
-          <TextField required label="Project name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <TextField required label="Project key" helperText="2–8 letters or numbers, e.g. WEB" inputProps={{ maxLength: 8 }} value={form.key} onChange={(e) => setForm({ ...form, key: e.target.value.toUpperCase() })} />
-          <TextField label="Description" multiline minRows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          <TextField required label="Project name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+          <TextField required label="Project key" helperText="2–8 letters or numbers, e.g. WEB" inputProps={{ maxLength: 8 }} value={form.key} onChange={(event) => setForm({ ...form, key: event.target.value.toUpperCase() })} />
+          <TextField label="Description" multiline minRows={2} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
         </Stack></DialogContent>
         <DialogActions sx={{ p: 2 }}><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="contained">Create project</Button></DialogActions>
       </Box>
@@ -119,71 +173,78 @@ function ProjectDialog({ open, onClose, onCreate }) {
 }
 
 function Dashboard() {
-  const dispatch = useDispatch();
-  const session = useSelector((state) => state.auth.session);
-  const [projects, setProjects] = useState([]);
-  const [tasks, setTasks] = useState([]);
+  const dispatch = useAppDispatch();
+  const session = useAppSelector((state) => state.auth.session);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [tab, setTab] = useState(0);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
-  const [dialog, setDialog] = useState('');
+  const [dialog, setDialog] = useState<'task' | 'project' | ''>('');
   const [notice, setNotice] = useState('');
   const token = session?.token;
 
   const loadData = useCallback(async () => {
+    if (!token) return;
     setBusy(true);
     setError('');
     try {
       const [projectData, taskData] = await Promise.all([
-        apiRequest('/projects', { token }),
-        apiRequest('/tasks', { token }),
+        apiRequest<Project[]>('/projects', { token }),
+        apiRequest<Task[]>('/tasks', { token }),
       ]);
       setProjects(projectData);
       setTasks(taskData);
     } catch (requestError) {
-      setError(requestError.message);
-      if (requestError.status === 401) dispatch(clearSession());
+      setError(errorMessage(requestError));
+      if (requestError instanceof ApiError && requestError.status === 401) dispatch(clearSession());
     } finally {
       setBusy(false);
     }
   }, [dispatch, token]);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => { void loadData(); }, [loadData]);
 
-  async function createProject(form) {
+  async function createProject(form: ProjectForm) {
     try {
-      await apiRequest('/projects', { token, method: 'POST', body: JSON.stringify(form) });
+      await apiRequest<Project>('/projects', { token, method: 'POST', body: JSON.stringify(form) });
       setDialog('');
       setNotice('Project created');
       await loadData();
-    } catch (requestError) { setError(requestError.message); }
+    } catch (requestError) { setError(errorMessage(requestError)); }
   }
 
-  async function createTask(form) {
+  async function createTask(form: TaskForm) {
     try {
-      await apiRequest('/tasks', { token, method: 'POST', body: JSON.stringify(form) });
+      await apiRequest<Task>('/tasks', { token, method: 'POST', body: JSON.stringify(form) });
       setDialog('');
       setNotice('Task created');
       await loadData();
-    } catch (requestError) { setError(requestError.message); }
+    } catch (requestError) { setError(errorMessage(requestError)); }
   }
 
-  async function updateTask(task, status) {
+  async function updateTask(task: Task, status: TaskStatus) {
     try {
-      const updated = await apiRequest(`/tasks/${task._id}`, { token, method: 'PATCH', body: JSON.stringify({ status }) });
+      const updated = await apiRequest<Task>(`/tasks/${task._id}`, { token, method: 'PATCH', body: JSON.stringify({ status }) });
       setTasks((current) => current.map((item) => item._id === updated._id ? updated : item));
-    } catch (requestError) { setError(requestError.message); }
+    } catch (requestError) { setError(errorMessage(requestError)); }
   }
 
   const counts = useMemo(() => ({
-    total: tasks.length,
-    active: tasks.filter((task) => !['Done'].includes(task.status)).length,
+    active: tasks.filter((task) => task.status !== 'Done').length,
     done: tasks.filter((task) => task.status === 'Done').length,
   }), [tasks]);
-  const visibleTasks = tab === 0 ? tasks : tasks.filter((task) => task.status === columns[tab - 1]);
+  const selectedStatus = columns[tab - 1];
+  const visibleTasks = tab === 0 ? tasks : tasks.filter((task) => task.status === selectedStatus);
   const groupedTasks = tab === 0
     ? columns.map((status) => ({ status, items: visibleTasks.filter((task) => task.status === status) }))
-    : [{ status: columns[tab - 1], items: visibleTasks }];
+    : [{ status: selectedStatus, items: visibleTasks }];
+
+  const stats: { label: string; value: number; icon: ReactNode }[] = [
+    { label: 'Projects', value: projects.length, icon: <FolderOpenRoundedIcon /> },
+    { label: 'Open tasks', value: counts.active, icon: <AssignmentOutlinedIcon /> },
+    { label: 'Completed', value: counts.done, icon: <DashboardRoundedIcon /> },
+  ];
 
   return (
     <Box minHeight="100vh">
@@ -192,7 +253,7 @@ function Dashboard() {
           <Avatar className="brand-mark small">T</Avatar>
           <Typography variant="h6" fontWeight={800} ml={1}>TaskForge</Typography>
           <Box flexGrow={1} />
-          <Chip label={session?.user?.role?.replaceAll('_', ' ')} size="small" variant="outlined" sx={{ mr: 1 }} />
+          <Chip label={session?.user?.role.replaceAll('_', ' ')} size="small" variant="outlined" sx={{ mr: 1 }} />
           <Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' }, mr: 1 }}>{session?.user?.name}</Typography>
           <IconButton aria-label="Sign out" onClick={() => dispatch(clearSession())}><LogoutRoundedIcon /></IconButton>
         </Toolbar>
@@ -208,7 +269,7 @@ function Dashboard() {
         {notice && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setNotice('')}>{notice}</Alert>}
 
         <Box className="stat-grid" mb={4}>
-          {[['Projects', projects.length, <FolderOpenRoundedIcon />], ['Open tasks', counts.active, <AssignmentOutlinedIcon />], ['Completed', counts.done, <DashboardRoundedIcon />]].map(([label, value, icon]) => (
+          {stats.map(({ label, value, icon }) => (
             <Paper key={label} className="stat-card" elevation={0}><Avatar className="stat-icon">{icon}</Avatar><Box><Typography color="text.secondary" variant="body2">{label}</Typography><Typography variant="h4" fontWeight={800}>{busy ? '—' : value}</Typography></Box></Paper>
           ))}
         </Box>
@@ -216,7 +277,7 @@ function Dashboard() {
         <Paper className="content-card" elevation={0}>
           <Box className="section-heading"><Box><Typography variant="h6" fontWeight={700}>Task board</Typography><Typography variant="body2" color="text.secondary">Track work from backlog to done</Typography></Box></Box>
           <Divider />
-          <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable" scrollButtons="auto" sx={{ px: 2 }}>
+          <Tabs value={tab} onChange={(_, value: number) => setTab(value)} variant="scrollable" scrollButtons="auto" sx={{ px: 2 }}>
             <Tab label="All tasks" />
             {columns.map((column) => <Tab key={column} label={column} />)}
           </Tabs>
@@ -230,8 +291,8 @@ function Dashboard() {
                 <Stack spacing={1}>
                   {items.map((task) => <Paper key={task._id} className="task-card" elevation={0}>
                     <Stack direction="row" justifyContent="space-between" alignItems="start" gap={1}><Typography fontWeight={600} variant="body2">{task.title}</Typography><Chip size="small" label={task.priority} color={task.priority === 'Critical' || task.priority === 'High' ? 'error' : 'default'} /></Stack>
-                    <Typography variant="caption" color="text.secondary" display="block" mt={1}>{task.project?.key || 'Task'}{task.assignee?.name ? ` · ${task.assignee.name}` : ''}</Typography>
-                    <TextField select size="small" fullWidth value={task.status} onChange={(e) => updateTask(task, e.target.value)} sx={{ mt: 1.5 }} aria-label={`Update status for ${task.title}`}>
+                    <Typography variant="caption" color="text.secondary" display="block" mt={1}>{projectKey(task)}{task.assignee?.name ? ` · ${task.assignee.name}` : ''}</Typography>
+                    <TextField select size="small" fullWidth value={task.status} onChange={(event) => void updateTask(task, event.target.value as TaskStatus)} sx={{ mt: 1.5 }} aria-label={`Update status for ${task.title}`}>
                       {columns.map((column) => <MenuItem key={column} value={column}>{column}</MenuItem>)}
                     </TextField>
                   </Paper>)}
@@ -244,7 +305,7 @@ function Dashboard() {
 
         <Box mt={4}><Typography variant="h6" fontWeight={700} mb={1.5}>Your projects</Typography>
           {projects.length === 0 && !busy ? <Paper className="empty-projects" elevation={0}><Typography color="text.secondary">No projects yet. Create one to organize your work.</Typography></Paper> : <Box className="project-grid">
-            {projects.map((project) => <Paper key={project._id} className="project-card" elevation={0}><Stack direction="row" spacing={1.5} alignItems="center"><Avatar className="project-avatar">{project.key?.slice(0, 2)}</Avatar><Box minWidth={0}><Typography fontWeight={700} noWrap>{project.name}</Typography><Typography variant="caption" color="text.secondary">{project.key} · {tasks.filter((task) => task.project?._id === project._id || task.project === project._id).length} tasks</Typography></Box></Stack>{project.description && <Typography variant="body2" color="text.secondary" mt={2} className="clamp">{project.description}</Typography>}</Paper>)}
+            {projects.map((project) => <Paper key={project._id} className="project-card" elevation={0}><Stack direction="row" spacing={1.5} alignItems="center"><Avatar className="project-avatar">{project.key.slice(0, 2)}</Avatar><Box minWidth={0}><Typography fontWeight={700} noWrap>{project.name}</Typography><Typography variant="caption" color="text.secondary">{project.key} · {tasks.filter((task) => typeof task.project === 'string' ? task.project === project._id : task.project?._id === project._id).length} tasks</Typography></Box></Stack>{project.description && <Typography variant="body2" color="text.secondary" mt={2} className="clamp">{project.description}</Typography>}</Paper>)}
           </Box>}
         </Box>
       </Container>
@@ -256,6 +317,6 @@ function Dashboard() {
 }
 
 export default function App() {
-  const session = useSelector((state) => state.auth.session);
+  const session = useAppSelector((state) => state.auth.session);
   return session?.token ? <Dashboard /> : <AuthScreen />;
 }

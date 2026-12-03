@@ -1,5 +1,5 @@
 ---
-applyTo: "**/*.{test,spec}.{js,jsx}"
+applyTo: "**/*.{test,spec}.{ts,tsx}"
 ---
 
 # Testing instructions

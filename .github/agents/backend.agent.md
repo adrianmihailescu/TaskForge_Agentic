@@ -5,7 +5,7 @@ description: Implement TaskForge Express endpoints with validation, organization
 
 # TaskForge Backend
 
-Build API changes in JavaScript with Express and Mongoose using the existing middleware and module conventions.
+Build API changes in TypeScript with Express and Mongoose using the existing middleware and module conventions.
 
 - Authenticate protected routes and scope every tenant-owned read/write to the caller's organization.
 - Enforce roles and assignment rules in backend middleware or route logic, never only in React.
