@@ -1,53 +1,32 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  Alert, AppBar, Avatar, Box, Button, Chip, CircularProgress, Container,
+  Accordion, AccordionDetails, AccordionSummary, Alert, AppBar, Avatar, Box, Button, Chip, CircularProgress, Container,
   Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton,
   MenuItem, Paper, Stack, Tab, Tabs, TextField, Toolbar, Typography,
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded';
+import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import { ApiError, apiRequest } from './api.js';
 import { useAppDispatch, useAppSelector } from './hooks.js';
 import { clearSession, setSession, type Session } from './store.js';
+import type { Project, ProjectForm, Task, TaskForm, TaskPriority, TaskStatus } from './types.js';
 
-const columns = ['Backlog', 'To Do', 'In Progress', 'Testing', 'Done'] as const;
-type TaskStatus = (typeof columns)[number];
-const priorities = ['Low', 'Medium', 'High', 'Critical'] as const;
-type TaskPriority = (typeof priorities)[number];
+const columns: TaskStatus[] = ['Backlog', 'To Do', 'In Progress', 'Testing', 'Done'];
+const priorities: TaskPriority[] = ['Low', 'Medium', 'High', 'Critical'];
 
-interface Project {
-  _id: string;
-  name: string;
-  key: string;
-  description: string;
-}
-
-interface Task {
-  _id: string;
-  title: string;
-  description: string;
-  status: TaskStatus;
-  priority: TaskPriority;
-  project: Project | string;
-  assignee: { _id: string; name: string; email: string } | null;
-}
-
-interface TaskForm {
-  title: string;
-  description: string;
-  projectId: string;
-  priority: TaskPriority;
-  status: TaskStatus;
-}
-
-interface ProjectForm {
-  name: string;
-  key: string;
-  description: string;
-}
+const demoPassword = 'TaskForgeDemo123!';
+const demoAccounts = [
+  { role: 'Organization admin', email: 'admin@taskforge.local' },
+  { role: 'Project manager', email: 'manager@taskforge.local' },
+  { role: 'Developer', email: 'developer@taskforge.local' },
+  { role: 'Tester', email: 'tester@taskforge.local' },
+  { role: 'Reporter', email: 'reporter@taskforge.local' },
+  { role: 'Viewer', email: 'viewer@taskforge.local' },
+];
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'An unexpected error occurred.';
@@ -86,9 +65,8 @@ function AuthScreen() {
       <Paper className="auth-card" elevation={0}>
         <Avatar className="brand-mark">T</Avatar>
         <Typography variant="h4" fontWeight={800} mt={2}>TaskForge</Typography>
-        <Typography color="text.secondary" mt={1} mb={3}>Plan together. Ship better.</Typography>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-        <Box component="form" onSubmit={submit}>
+        <Box component="form" onSubmit={submit} sx={{ mb: 2 }}>
           <Stack spacing={2}>
             {register && <TextField required label="Your name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />}
             {register && <TextField required label="Organization" value={form.organizationName} onChange={(event) => setForm({ ...form, organizationName: event.target.value })} />}
@@ -99,6 +77,37 @@ function AuthScreen() {
             </Button>
           </Stack>
         </Box>
+        {!register && (
+          <Accordion className="demo-accounts" disableGutters elevation={0}>
+            <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />} aria-controls="demo-accounts-content" id="demo-accounts-header">
+              <Typography variant="subtitle2" fontWeight={700}>Try a demo account</Typography>
+            </AccordionSummary>
+            <AccordionDetails id="demo-accounts-content">
+              <Typography variant="caption" color="text.secondary" display="block" mb={1}>
+                Shared password: <strong>{demoPassword}</strong>
+              </Typography>
+              <Stack spacing={0.5}>
+                {demoAccounts.map((account) => (
+                  <Box key={account.email} className="demo-account-row">
+                    <Box minWidth={0} textAlign="left">
+                      <Typography variant="caption" color="text.secondary">{account.role}</Typography>
+                      <Typography variant="body2" noWrap>{account.email}</Typography>
+                    </Box>
+                    <Button
+                      size="small"
+                      onClick={() => {
+                        setForm((current) => ({ ...current, email: account.email, password: demoPassword }));
+                        setError('');
+                      }}
+                    >
+                      Use
+                    </Button>
+                  </Box>
+                ))}
+              </Stack>
+            </AccordionDetails>
+          </Accordion>
+        )}
         <Button sx={{ mt: 2 }} onClick={() => { setRegister(!register); setError(''); }}>
           {register ? 'Already have a workspace? Sign in' : 'New to TaskForge? Create an account'}
         </Button>

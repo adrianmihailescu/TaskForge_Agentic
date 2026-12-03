@@ -16,12 +16,12 @@ if (demoPassword.length < 12 || demoPassword.length > 72) {
 }
 
 const demoUsers: { name: string; email: string; role: UserRole }[] = [
-  { name: 'Alex Morgan', email: 'admin@taskforge.local', role: 'organization_admin' },
-  { name: 'Jordan Lee', email: 'manager@taskforge.local', role: 'project_manager' },
-  { name: 'Sam Rivera', email: 'developer@taskforge.local', role: 'developer' },
-  { name: 'Taylor Kim', email: 'tester@taskforge.local', role: 'tester' },
-  { name: 'Casey Patel', email: 'reporter@taskforge.local', role: 'reporter' },
-  { name: 'Riley Chen', email: 'viewer@taskforge.local', role: 'viewer' },
+  { name: 'Sample Admin', email: 'admin@taskforge.local', role: 'organization_admin' },
+  { name: 'Sample Manager', email: 'manager@taskforge.local', role: 'project_manager' },
+  { name: 'Sample Developer', email: 'developer@taskforge.local', role: 'developer' },
+  { name: 'Sample Tester', email: 'tester@taskforge.local', role: 'tester' },
+  { name: 'Sample Reporter', email: 'reporter@taskforge.local', role: 'reporter' },
+  { name: 'Sample Viewer', email: 'viewer@taskforge.local', role: 'viewer' },
 ];
 
 const demoProjects = [

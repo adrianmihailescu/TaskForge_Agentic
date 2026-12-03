@@ -2,6 +2,13 @@
 body { background: #edf6fc; color: #172b3a; }
 .auth-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 0%, #d2eafa 0%, #edf6fc 65%); }
 .auth-card { width: min(100%, 430px); padding: 36px; text-align: center; border: 1px solid #d6e8f4; background: #ffffff !important; box-shadow: 0 16px 48px rgb(34 93 132 / 10%); }
+.demo-accounts { margin-bottom: 8px; text-align: left; background: transparent !important; }
+.demo-accounts::before { display: none; }
+.demo-accounts .MuiAccordionSummary-root { min-height: 44px; padding: 0 8px; }
+.demo-accounts .MuiAccordionSummary-content { margin: 8px 0; }
+.demo-accounts .MuiAccordionDetails-root { padding: 0 8px 12px; }
+.demo-account-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 8px; }
+.demo-account-row:hover { background: #f1f8fd; }
 .brand-mark { background: linear-gradient(135deg, #48a9df, #2583c5) !important; color: white; font-weight: 800; }
 .brand-mark.small { width: 34px; height: 34px; }
 .topbar { background: rgb(255 255 255 / 92%) !important; border-bottom: 1px solid #d9eaf5; backdrop-filter: blur(12px); }
