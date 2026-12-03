@@ -16,6 +16,13 @@ const taskSchema = new mongoose.Schema({
   organization: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true, index: true },
   assignee: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  attachments: [{
+    originalName: { type: String, required: true, trim: true, maxlength: 255 },
+    storedName: { type: String, required: true, trim: true },
+    mimeType: { type: String, required: true, trim: true, maxlength: 255 },
+    size: { type: Number, required: true, min: 0 },
+    uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  }],
 }, { timestamps: true });
 
 taskSchema.index(

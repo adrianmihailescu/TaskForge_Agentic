@@ -1,4 +1,8 @@
 import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import multer from 'multer';
 import Project from '../../models/Project.js';
 import Task, { taskPriorities, taskStatuses, type TaskPriority, type TaskStatus } from '../../models/Task.js';
 import User from '../../models/User.js';
@@ -29,6 +33,20 @@ const populateTask = (query: ReturnType<typeof Task.findById>) =>
   query.populate('project', 'name key').populate('assignee', 'name email').populate('createdBy', 'name email');
 const managers = ['organization_admin', 'project_manager'] as const;
 const staff = [...managers, 'developer', 'tester', 'reporter'] as const;
+const uploadsRoot = path.resolve(process.cwd(), 'uploads');
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+async function storeUploadedFile(organizationId: string, file: Express.Multer.File): Promise<string> {
+  const storedName = `${randomUUID()}${path.extname(file.originalname)}`;
+  const directory = path.join(uploadsRoot, organizationId);
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(directory, storedName), file.buffer);
+  return storedName;
+}
 
 router.get('/', async (req, res, next) => {
   try {
@@ -45,7 +63,7 @@ router.get('/', async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-router.post<{}, unknown, CreateTaskBody>('/', requireRole(...staff), async (req, res, next) => {
+router.post<{}, unknown, CreateTaskBody>('/', requireRole(...staff), upload.array('files', 20), async (req, res, next) => {
   try {
     const { title, description = '', projectId, priority = 'Medium', status = 'To Do', assigneeId } = req.body;
     if (typeof title !== 'string' || !title.trim() || typeof projectId !== 'string') {
@@ -83,7 +101,78 @@ router.post<{}, unknown, CreateTaskBody>('/', requireRole(...staff), async (req,
       assignee: assignee?.id || null,
       createdBy: req.user!.id,
     });
+    const files = req.files;
+    if (Array.isArray(files)) {
+      for (const file of files) {
+        const storedName = await storeUploadedFile(req.user!.organization.toString(), file);
+        task.attachments.push({
+          originalName: file.originalname,
+          storedName,
+          mimeType: file.mimetype,
+          size: file.size,
+          uploadedBy: req.user!.id,
+        });
+      }
+      await task.save();
+    }
     return res.status(201).json(await populateTask(Task.findById(task.id)));
+  } catch (error) { return next(error); }
+});
+
+router.post<{ id: string }>('/:id/attachments', requireRole(...staff), upload.array('files', 20), async (req, res, next) => {
+  try {
+    const task = await Task.findOne({ _id: req.params.id, organization: req.user!.organization });
+    if (!task) return res.status(404).json({ message: 'Task not found.' });
+    const files = req.files;
+    if (!Array.isArray(files) || files.length === 0) return res.status(400).json({ message: 'At least one file is required.' });
+    const canUpload = managers.includes(req.user!.role as (typeof managers)[number])
+      || req.user!.role === 'reporter'
+      || (req.user!.role === 'developer' && task.assignee?.toString() === req.user!.id);
+    if (!canUpload) return res.status(403).json({ message: 'Your role cannot attach files to this task.' });
+
+    for (const file of files) {
+      const storedName = await storeUploadedFile(req.user!.organization.toString(), file);
+      task.attachments.push({
+        originalName: file.originalname,
+        storedName,
+        mimeType: file.mimetype,
+        size: file.size,
+        uploadedBy: req.user!.id,
+      });
+    }
+    await task.save();
+    return res.status(201).json(await populateTask(Task.findById(task.id)));
+  } catch (error) { return next(error); }
+});
+
+router.get<{ id: string; attachmentId: string }>('/:id/attachments/:attachmentId', requireRole(...staff), async (req, res, next) => {
+  try {
+    const task = await Task.findOne({ _id: req.params.id, organization: req.user!.organization });
+    if (!task) return res.status(404).json({ message: 'Task not found.' });
+    const attachment = task.attachments.id(req.params.attachmentId);
+    if (!attachment) return res.status(404).json({ message: 'Attachment not found.' });
+    const filePath = path.join(uploadsRoot, req.user!.organization.toString(), attachment.storedName);
+    return res.download(filePath, attachment.originalName);
+  } catch (error) { return next(error); }
+});
+
+router.delete<{ id: string; attachmentId: string }>('/:id/attachments/:attachmentId', requireRole(...staff), async (req, res, next) => {
+  try {
+    const task = await Task.findOne({ _id: req.params.id, organization: req.user!.organization });
+    if (!task) return res.status(404).json({ message: 'Task not found.' });
+    const attachment = task.attachments.id(req.params.attachmentId);
+    if (!attachment) return res.status(404).json({ message: 'Attachment not found.' });
+    const isManager = managers.includes(req.user!.role as (typeof managers)[number]);
+    const isUploader = attachment.uploadedBy.toString() === req.user!.id;
+    const isAssignedDeveloper = req.user!.role === 'developer' && task.assignee?.toString() === req.user!.id;
+    if (!isManager && !isUploader && !isAssignedDeveloper) {
+      return res.status(403).json({ message: 'You cannot remove this attachment.' });
+    }
+    const filePath = path.join(uploadsRoot, req.user!.organization.toString(), attachment.storedName);
+    task.attachments.pull(attachment._id);
+    await task.save();
+    await unlink(filePath).catch(() => undefined);
+    return res.json(await populateTask(Task.findById(task.id)));
   } catch (error) { return next(error); }
 });
 

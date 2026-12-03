@@ -14,6 +14,16 @@ export interface TaskUser {
   email: string;
 }
 
+export interface TaskAttachment {
+  _id: string;
+  originalName: string;
+  storedName: string;
+  mimeType: string;
+  size: number;
+  uploadedBy: string;
+  createdAt?: string;
+}
+
 export interface UserSummary extends TaskUser {
   role: string;
 }
@@ -29,6 +39,7 @@ export interface Task {
   project: Project | string;
   assignee: TaskUser | null;
   createdBy: TaskUser | string;
+  attachments: TaskAttachment[];
   createdAt: string;
   updatedAt: string;
 }

@@ -7,6 +7,7 @@ import {
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
+import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded';
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
@@ -146,19 +147,27 @@ function AuthScreen({ themeMode, onToggleTheme }: ThemeProps) {
 interface TaskDialogProps {
   open: boolean;
   onClose: () => void;
-  onCreate: (form: TaskForm) => void;
+  onCreate: (form: TaskForm, files: File[]) => Promise<void>;
   projects: Project[];
 }
 
 function TaskDialog({ open, onClose, onCreate, projects }: TaskDialogProps) {
   const [form, setForm] = useState<TaskForm>({ title: '', description: '', projectId: '', priority: 'Medium', status: 'To Do' });
+  const [files, setFiles] = useState<File[]>([]);
+  const [creating, setCreating] = useState(false);
   useEffect(() => {
     if (open) setForm((current) => ({ ...current, projectId: projects[0]?._id || '' }));
   }, [open, projects]);
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onCreate(form);
-    setForm({ title: '', description: '', projectId: '', priority: 'Medium', status: 'To Do' });
+    setCreating(true);
+    try {
+      await onCreate(form, files);
+      setForm({ title: '', description: '', projectId: '', priority: 'Medium', status: 'To Do' });
+      setFiles([]);
+    } finally {
+      setCreating(false);
+    }
   }
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
@@ -173,8 +182,17 @@ function TaskDialog({ open, onClose, onCreate, projects }: TaskDialogProps) {
           <TextField select label="Priority" value={form.priority} onChange={(event) => setForm({ ...form, priority: event.target.value as TaskPriority })}>
             {priorities.map((priority) => <MenuItem key={priority} value={priority}>{priority}</MenuItem>)}
           </TextField>
+          <Button component="label" variant="outlined">
+            {files.length ? `${files.length} file${files.length === 1 ? '' : 's'} selected` : 'Attach files'}
+            <input hidden type="file" multiple onChange={(event) => setFiles(Array.from(event.target.files || []))} />
+          </Button>
         </Stack></DialogContent>
-        <DialogActions sx={{ p: 2 }}><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="contained" disabled={!form.projectId}>Create task</Button></DialogActions>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={onClose} disabled={creating}>Cancel</Button>
+          <Button type="submit" variant="contained" disabled={!form.projectId || creating}>
+            {creating ? <PleaseWait label="Saving card..." compact /> : 'Create task'}
+          </Button>
+        </DialogActions>
       </Box>
     </Dialog>
   );
@@ -213,20 +231,43 @@ function formatTaskDate(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
+function PleaseWait({ label = 'Please wait', compact = false }: { label?: string; compact?: boolean }) {
+  return (
+    <Stack
+      direction={compact ? 'row' : 'column'}
+      alignItems="center"
+      justifyContent="center"
+      spacing={compact ? 1 : 1.5}
+      role="status"
+      aria-live="polite"
+    >
+      <CircularProgress size={compact ? 22 : 44} thickness={4} />
+      <Typography variant={compact ? 'body2' : 'subtitle1'} fontWeight={700} color="text.secondary">
+        {label}
+      </Typography>
+    </Stack>
+  );
+}
+
 interface TaskDetailsDialogProps {
   task: Task | null;
   projects: Project[];
   users: UserSummary[];
+  token: string;
   canManage: boolean;
   canEditDescription: boolean;
   onClose: () => void;
   onSave: (taskId: string, changes: TaskUpdate) => Promise<void>;
+  onUpload: (taskId: string, files: File[]) => Promise<void>;
+  onDeleteAttachment: (taskId: string, attachmentId: string) => Promise<void>;
 }
 
-function TaskDetailsDialog({ task, projects, users, canManage, canEditDescription, onClose, onSave }: TaskDetailsDialogProps) {
+function TaskDetailsDialog({ task, projects, users, token, canManage, canEditDescription, onClose, onSave, onUpload, onDeleteAttachment }: TaskDetailsDialogProps) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState<TaskDetailsForm>({ description: '', projectId: '', assigneeId: '' });
 
   useEffect(() => {
@@ -276,6 +317,35 @@ function TaskDetailsDialog({ task, projects, users, canManage, canEditDescriptio
       setSaveError(errorMessage(error));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function downloadAttachment(attachmentId: string, originalName: string) {
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+    const response = await fetch(`${apiUrl}/tasks/${currentTask._id}/attachments/${attachmentId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) throw new Error('The attachment could not be downloaded.');
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = originalName;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function uploadAttachment() {
+    if (!attachmentFiles.length) return;
+    setUploading(true);
+    setSaveError('');
+    try {
+      await onUpload(currentTask._id, attachmentFiles);
+      setAttachmentFiles([]);
+    } catch (error) {
+      setSaveError(errorMessage(error));
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -353,6 +423,37 @@ function TaskDetailsDialog({ task, projects, users, canManage, canEditDescriptio
               <Typography variant="body2">{formatTaskDate(task.updatedAt)}</Typography>
             </Box>
           </Stack>
+          <Divider />
+          <Box>
+            <Typography variant="overline" color="text.secondary" display="block">Attachments</Typography>
+            {(task.attachments || []).length === 0
+              ? <Typography variant="body2" color="text.secondary">No files attached.</Typography>
+              : <List dense disablePadding>
+                {(task.attachments || []).map((attachment) => (
+                  <Stack key={attachment._id} direction="row" alignItems="center" justifyContent="space-between" gap={1}>
+                    <Button size="small" onClick={() => void downloadAttachment(attachment._id, attachment.originalName)} sx={{ minWidth: 0, textTransform: 'none' }}>
+                      {attachment.originalName}
+                    </Button>
+                    <IconButton
+                      aria-label={`Delete ${attachment.originalName}`}
+                      size="small"
+                      onClick={() => void onDeleteAttachment(currentTask._id, attachment._id)}
+                    >
+                      <CloseRoundedIcon fontSize="small" />
+                    </IconButton>
+                  </Stack>
+                ))}
+              </List>}
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} mt={1}>
+              <Button component="label" variant="outlined" size="small">
+                {attachmentFiles.length ? `${attachmentFiles.length} file${attachmentFiles.length === 1 ? '' : 's'} selected` : 'Choose files'}
+                <input hidden type="file" multiple onChange={(event) => setAttachmentFiles(Array.from(event.target.files || []))} />
+              </Button>
+              <Button variant="contained" size="small" disabled={!attachmentFiles.length || uploading} onClick={() => void uploadAttachment()}>
+                {uploading ? 'Uploading...' : 'OK'}
+              </Button>
+            </Stack>
+          </Box>
           {saveError && <Alert severity="error">{saveError}</Alert>}
         </Stack>
       </DialogContent>
@@ -360,7 +461,7 @@ function TaskDetailsDialog({ task, projects, users, canManage, canEditDescriptio
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={cancelEdit} disabled={saving}>Cancel</Button>
           <Button onClick={() => void saveChanges()} variant="contained" startIcon={saving ? <CircularProgress size={16} /> : <SaveRoundedIcon />} disabled={saving}>
-            Save changes
+            {saving ? 'Saving...' : 'Save changes'}
           </Button>
         </DialogActions>
       )}
@@ -428,6 +529,7 @@ function AdminUserTaskCard({
   tasks,
   projects,
   avatarLabel,
+  urgencyFilter,
 }: {
   id: string;
   name: string;
@@ -435,10 +537,12 @@ function AdminUserTaskCard({
   tasks: Task[];
   projects: Project[];
   avatarLabel?: string;
+  urgencyFilter: TaskPriority | 'All';
 }) {
   const projectIds = new Set(tasks.map((task) => typeof task.project === 'string' ? task.project : task.project._id));
   const initials = avatarLabel || name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
   const groupedTasks = urgencyLevels
+    .filter((urgency) => urgencyFilter === 'All' || urgency === urgencyFilter)
     .map((urgency) => ({ urgency, tasks: tasks.filter((task) => task.priority === urgency) }));
 
   return (
@@ -453,28 +557,36 @@ function AdminUserTaskCard({
       <Stack direction="row" spacing={0.75} mb={1.5}>
         <Chip label={`${projectIds.size} projects`} size="small" variant="outlined" />
       </Stack>
-      <Accordion
-        disableGutters
-        elevation={0}
-        defaultExpanded={false}
-        sx={{ border: 1, borderColor: 'divider', borderRadius: 1, '&:before': { display: 'none' } }}
-      >
-        <AccordionSummary
-          expandIcon={<ExpandMoreRoundedIcon />}
-          id={`user-tasks-${id}-header`}
-          aria-controls={`user-tasks-${id}-content`}
-          aria-label="Expand or collapse tasks grouped by urgency"
-          sx={{ minHeight: 48, px: 1, '& .MuiAccordionSummary-content': { my: 1 } }}
+      {tasks.length === 0 ? (
+        <Paper
+          variant="outlined"
+          role="status"
+          sx={{ p: 2, textAlign: 'center', bgcolor: 'action.hover', borderStyle: 'dashed' }}
         >
-          <Typography variant="body2" fontWeight={600}>Tasks grouped by urgency</Typography>
-          <Chip label={tasks.length} size="small" sx={{ ml: 'auto', mr: 1 }} />
-        </AccordionSummary>
-        <AccordionDetails id={`user-tasks-${id}-content`} sx={{ px: 1.5, pt: 0 }}>
-          {tasks.length === 0 && (
-            <Typography variant="body2" color="text.secondary" py={1}>No tasks match this urgency filter.</Typography>
-          )}
-          <Stack spacing={1}>
-            {groupedTasks.map(({ urgency, tasks: urgencyTasks }) => (
+          <Typography variant="body2" color="text.secondary">
+            {urgencyFilter === 'All' ? 'No tasks assigned to this user.' : `No ${urgencyFilter.toLowerCase()} urgency tasks for this user.`}
+          </Typography>
+        </Paper>
+      ) : (
+        <Accordion
+          disableGutters
+          elevation={0}
+          defaultExpanded={false}
+          sx={{ border: 1, borderColor: 'divider', borderRadius: 1, '&:before': { display: 'none' } }}
+        >
+          <AccordionSummary
+            expandIcon={<ExpandMoreRoundedIcon />}
+            id={`user-tasks-${id}-header`}
+            aria-controls={`user-tasks-${id}-content`}
+            aria-label="Expand or collapse tasks grouped by urgency"
+            sx={{ minHeight: 48, px: 1, '& .MuiAccordionSummary-content': { my: 1 } }}
+          >
+            <Typography variant="body2" fontWeight={600}>Tasks grouped by urgency</Typography>
+            <Chip label={tasks.length} size="small" sx={{ ml: 'auto', mr: 1 }} />
+          </AccordionSummary>
+          <AccordionDetails id={`user-tasks-${id}-content`} sx={{ px: 1.5, pt: 0 }}>
+            <Stack spacing={1}>
+              {groupedTasks.map(({ urgency, tasks: urgencyTasks }) => (
               <Accordion
                 key={urgency}
                 disableGutters
@@ -543,10 +655,11 @@ function AdminUserTaskCard({
                   )}
                 </AccordionDetails>
               </Accordion>
-            ))}
-          </Stack>
-        </AccordionDetails>
-      </Accordion>
+              ))}
+            </Stack>
+          </AccordionDetails>
+        </Accordion>
+      )}
     </Paper>
   );
 }
@@ -610,6 +723,7 @@ function AdminOverview({ projects, tasks, users }: { projects: Project[]; tasks:
             role={user.role.replaceAll('_', ' ')}
             projects={projects}
             tasks={filteredTasks.filter((task) => task.assignee?._id === user._id)}
+            urgencyFilter={urgencyFilter}
           />
         ))}
         {(userFilter === 'all' || userFilter === 'unassigned') && unassignedTasks.length > 0 && (
@@ -620,6 +734,7 @@ function AdminOverview({ projects, tasks, users }: { projects: Project[]; tasks:
             avatarLabel="—"
             projects={projects}
             tasks={unassignedTasks}
+            urgencyFilter={urgencyFilter}
           />
         )}
       </Box>
@@ -639,6 +754,7 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
   const [error, setError] = useState('');
   const [workflowError, setWorkflowError] = useState('');
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
+  const [savingTaskId, setSavingTaskId] = useState<string | null>(null);
   const [dropTargetStatus, setDropTargetStatus] = useState<TaskStatus | null>(null);
   const forbiddenDropStatusRef = useRef<TaskStatus | null>(null);
   const [dialog, setDialog] = useState<'task' | 'project' | ''>('');
@@ -686,9 +802,16 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
     } catch (requestError) { setError(errorMessage(requestError)); }
   }
 
-  async function createTask(form: TaskForm) {
+  async function createTask(form: TaskForm, files: File[]) {
     try {
-      await apiRequest<Task>('/tasks', { token, method: 'POST', body: JSON.stringify(form) });
+      const body = new FormData();
+      body.set('title', form.title);
+      body.set('description', form.description);
+      body.set('projectId', form.projectId);
+      body.set('priority', form.priority);
+      body.set('status', form.status);
+      files.forEach((file) => body.append('files', file));
+      await apiRequest<Task>('/tasks', { token, method: 'POST', body });
       setDialog('');
       setNotice('Task created');
       await loadData();
@@ -696,6 +819,8 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
   }
 
   async function updateTask(task: Task, status: TaskStatus) {
+    if (savingTaskId) return;
+    setSavingTaskId(task._id);
     try {
       const updated = await apiRequest<Task>(`/tasks/${task._id}`, { token, method: 'PATCH', body: JSON.stringify({ status }) });
       setTasks((current) => current.map((item) => item._id === updated._id ? updated : item));
@@ -705,6 +830,8 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
       } else {
         setError(errorMessage(requestError));
       }
+    } finally {
+      setSavingTaskId(null);
     }
   }
 
@@ -717,6 +844,33 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
     setTasks((current) => current.map((task) => task._id === updated._id ? updated : task));
     setSelectedTask(updated);
     setNotice('Task details updated');
+  }
+
+  async function uploadTaskAttachment(taskId: string, files: File[]) {
+    const body = new FormData();
+    files.forEach((file) => body.append('files', file));
+    const updated = await apiRequest<Task>(`/tasks/${taskId}/attachments`, {
+      token,
+      method: 'POST',
+      body,
+    });
+    setTasks((current) => current.map((task) => task._id === updated._id ? updated : task));
+    setSelectedTask(updated);
+    setNotice(files.length === 1 ? 'File attached' : `${files.length} files attached`);
+  }
+
+  async function deleteTaskAttachment(taskId: string, attachmentId: string) {
+    try {
+      const updated = await apiRequest<Task>(`/tasks/${taskId}/attachments/${attachmentId}`, {
+        token,
+        method: 'DELETE',
+      });
+      setTasks((current) => current.map((task) => task._id === updated._id ? updated : task));
+      setSelectedTask(updated);
+      setNotice('Attachment removed');
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    }
   }
 
   function handleTaskDrop(event: DragEvent<HTMLDivElement>, status: TaskStatus) {
@@ -795,7 +949,7 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
         <Box role="dialog" aria-labelledby="assigned-tasks-title" sx={{ width: { xs: 300, sm: 380 }, maxHeight: 'min(70vh, 520px)', overflowY: 'auto', p: 2 }}>
           <Typography id="assigned-tasks-title" variant="subtitle1" fontWeight={700}>Assigned tasks</Typography>
           {busy ? (
-            <Box display="flex" justifyContent="center" py={3}><CircularProgress size={22} /></Box>
+            <Box py={3}><PleaseWait label="Loading cards..." compact /></Box>
           ) : tasksLoadFailed ? (
             <Typography color="error" variant="body2" py={2}>Assigned tasks could not be loaded.</Typography>
           ) : assignedTasks.length === 0 ? (
@@ -853,8 +1007,8 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
           </Tabs>
           <Divider />
           {tab === workflowTab ? <WorkflowDiagram /> : tab === adminOverviewTab && session?.user.role === 'organization_admin' ? (
-            busy ? <Box className="loading-state"><CircularProgress /></Box> : <AdminOverview projects={projects} tasks={tasks} users={users} />
-          ) : busy ? <Box className="loading-state"><CircularProgress /></Box> : tasks.length === 0 ? (
+            busy ? <Box className="loading-state"><PleaseWait label="Loading cards..." /></Box> : <AdminOverview projects={projects} tasks={tasks} users={users} />
+          ) : busy ? <Box className="loading-state"><PleaseWait label="Loading cards..." /></Box> : tasks.length === 0 ? (
             <Box className="empty-state"><AssignmentOutlinedIcon color="disabled" sx={{ fontSize: 44 }} /><Typography variant="h6" mt={1}>Your board is ready</Typography><Typography color="text.secondary" mb={2}>Create a project, then add your first task.</Typography>{projects.length > 0 && <Button variant="contained" onClick={() => setDialog('task')}>Create first task</Button>}</Box>
           ) : (
             <Box className="board-grid">
@@ -911,10 +1065,24 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
                       setDropTargetStatus(null);
                     }}
                   >
+                    {savingTaskId === task._id && (
+                      <Box className="task-card-saving" aria-live="polite" role="status">
+                        <PleaseWait label="Saving card..." compact />
+                      </Box>
+                    )}
                     <Stack direction="row" justifyContent="space-between" alignItems="start" gap={1}><Button aria-label={`View details for ${task.title}`} onClick={(event) => { event.stopPropagation(); setSelectedTask(task); }} sx={{ justifyContent: 'flex-start', minWidth: 0, p: 0, textAlign: 'left', textTransform: 'none', fontSize: '0.875rem', fontWeight: 600, lineHeight: 1.4 }}>{task.title}</Button><Chip size="small" label={task.priority} color={task.priority === 'Critical' || task.priority === 'High' ? 'error' : 'default'} /></Stack>
                     <Typography variant="caption" color="text.secondary" display="block" mt={1} noWrap title={task.number}>{task.number}</Typography>
+                    {(task.attachments?.length || 0) > 0 && (
+                      <Chip
+                        size="small"
+                        icon={<AttachFileRoundedIcon />}
+                        label={task.attachments.length}
+                        title={`${task.attachments.length} attachment${task.attachments.length === 1 ? '' : 's'}`}
+                        sx={{ mt: 1 }}
+                      />
+                    )}
                     <Typography variant="caption" color="text.secondary" display="block">{task.assignee ? `Assigned to ${task.assignee.name}` : 'Unassigned'}</Typography>
-                    <TextField select size="small" fullWidth value={task.status} onClick={(event) => event.stopPropagation()} onChange={(event) => void updateTask(task, event.target.value as TaskStatus)} sx={{ mt: 1.5 }} aria-label={`Update status for ${task.title}`}>
+                    <TextField select size="small" fullWidth value={task.status} disabled={savingTaskId === task._id} onClick={(event) => event.stopPropagation()} onChange={(event) => void updateTask(task, event.target.value as TaskStatus)} sx={{ mt: 1.5 }} aria-label={`Update status for ${task.title}`}>
                       {columns.map((column) => <MenuItem key={column} value={column}>{column}</MenuItem>)}
                     </TextField>
                   </Paper>)}
@@ -938,6 +1106,7 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
         task={selectedTask}
         projects={projects}
         users={users}
+        token={token || ''}
         canManage={Boolean(canManage)}
         canEditDescription={Boolean(
           canManage
@@ -946,6 +1115,8 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
         )}
         onClose={() => setSelectedTask(null)}
         onSave={updateTaskDetails}
+        onUpload={uploadTaskAttachment}
+        onDeleteAttachment={deleteTaskAttachment}
       />
       <Snackbar
         open={Boolean(workflowError)}
