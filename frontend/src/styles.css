@@ -18,8 +18,20 @@ body { background: #edf6fc; color: #172b3a; }
 .content-card { overflow: hidden; border: 1px solid #d9eaf5; background: #ffffff !important; }
 .section-heading { padding: 20px 24px; }
 .board-grid { display: grid; grid-template-columns: repeat(5, minmax(205px, 1fr)); gap: 12px; padding: 18px; overflow-x: auto; }
-.board-column { min-height: 180px; padding: 12px; background: #f1f8fd !important; border: 1px solid #e1eef7; }
-.task-card { padding: 14px; border: 1px solid #dcebf5; background: #ffffff !important; }
+.board-column { min-height: 180px; padding: 12px; background: #f1f8fd !important; border: 1px solid #e1eef7; transition: background-color 140ms ease, border-color 140ms ease; }
+.board-column.is-drop-target { background: #e2f2fc !important; border-color: #2583c5; }
+.task-card { padding: 14px; border: 1px solid #dcebf5; background: #ffffff !important; cursor: grab; }
+.task-card:active { cursor: grabbing; }
+.task-card.is-dragging { opacity: 0.45; }
+.workflow-content { padding: 24px; }
+.workflow-diagram { overflow-x: auto; padding: 4px 2px 8px; }
+.workflow-flow { display: flex; align-items: center; min-width: 860px; }
+.workflow-step-group { display: flex; align-items: center; flex: 1; }
+.workflow-stage { display: flex; flex: 1; min-height: 112px; flex-direction: column; justify-content: center; gap: 5px; padding: 14px; border: 1px solid #d5e8f5; background: #f2f9fe !important; }
+.workflow-arrow { flex: 0 0 30px; margin: 0 4px; }
+.workflow-return-paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.workflow-return-card { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid #d5e8f5; background: #f8fbfe !important; }
+.workflow-permissions { display: grid; gap: 8px; margin: 0; padding-left: 22px; color: #526879; }
 .loading-state, .empty-state { min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .empty-projects { padding: 24px; background: #ffffff !important; border: 1px dashed #b9d8eb; }
 .project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 14px; }

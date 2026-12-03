@@ -21,7 +21,7 @@ From the repository root, run:
 npm run seed
 ```
 
-This connects using `MONGODB_URI` from `backend/.env` and creates or updates a repeatable demo workspace (`taskforge-demo`) with six users, three projects, and eight sample tasks. Re-running the command updates these demo records rather than adding duplicates. Other organizations and records are not modified.
+This connects using `MONGODB_URI` from `backend/.env` and creates or updates a repeatable demo workspace (`taskforge-demo`) with six users, three projects, and fourteen sample tasks distributed across all workflow columns. Re-running the command updates these demo records rather than adding duplicates. Other organizations and records are not modified.
 
 The demo accounts all use the same local-only password: `TaskForgeDemo123!`. Sign in with any of:
 

@@ -3,6 +3,7 @@ import Project from '../../models/Project.js';
 import Task, { taskPriorities, taskStatuses, type TaskPriority, type TaskStatus } from '../../models/Task.js';
 import User from '../../models/User.js';
 import { requireRole } from '../../middleware/auth.js';
+import { canRoleTransitionTask, isValidTaskTransition } from './workflow.js';
 
 interface CreateTaskBody {
   title?: unknown;
@@ -51,6 +52,9 @@ router.post<{}, unknown, CreateTaskBody>('/', requireRole(...staff), async (req,
     if (typeof priority !== 'string' || !taskPriorities.includes(priority as TaskPriority)
       || typeof status !== 'string' || !taskStatuses.includes(status as TaskStatus)) {
       return res.status(400).json({ message: 'Task priority or status is invalid.' });
+    }
+    if (status !== 'Backlog' && status !== 'To Do') {
+      return res.status(400).json({ message: 'New tasks must start in Backlog or To Do.' });
     }
     if (assigneeId && !managers.includes(req.user!.role as (typeof managers)[number])) {
       return res.status(403).json({ message: 'Only managers can assign tasks.' });
@@ -103,8 +107,15 @@ router.patch<{ id: string }, unknown, TaskPatch>('/:id', requireRole(...staff), 
       if (typeof patch.status !== 'string' || !taskStatuses.includes(patch.status as TaskStatus)) {
         return res.status(400).json({ message: 'Task status is invalid.' });
       }
-      if (req.user!.role === 'tester' && !['Testing', 'Done'].includes(patch.status)) {
-        return res.status(403).json({ message: 'Testers can move tasks only to Testing or Done.' });
+      if (patch.status !== task.status) {
+        const nextStatus = patch.status as TaskStatus;
+        if (!isValidTaskTransition(task.status, nextStatus)) {
+          return res.status(409).json({ message: `Tasks cannot move directly from ${task.status} to ${nextStatus}.` });
+        }
+        const isAssignee = task.assignee?.toString() === req.user!.id;
+        if (!canRoleTransitionTask(req.user!.role, isAssignee, task.status, nextStatus)) {
+          return res.status(403).json({ message: `Your role cannot move tasks from ${task.status} to ${nextStatus}.` });
+        }
       }
     }
     if (patch.priority !== undefined && (typeof patch.priority !== 'string' || !taskPriorities.includes(patch.priority as TaskPriority))) {

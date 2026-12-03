@@ -48,6 +48,12 @@ const demoTasks: DemoTask[] = [
   { title: 'DEMO: Add API health monitoring', description: 'Document and monitor the API health endpoint.', projectKey: 'OPS', status: 'To Do', priority: 'High', assigneeEmail: 'developer@taskforge.local' },
   { title: 'DEMO: Report slow dashboard loading', description: 'Investigate the dashboard response time on large projects.', projectKey: 'OPS', status: 'Backlog', priority: 'Critical', assigneeEmail: 'reporter@taskforge.local' },
   { title: 'DEMO: Check release readiness', description: 'Review the completed sample release checklist.', projectKey: 'OPS', status: 'Done', priority: 'Medium', assigneeEmail: 'manager@taskforge.local' },
+  { title: 'DEMO: Plan sprint backlog cleanup', description: 'Identify old and duplicate work items before sprint planning.', projectKey: 'APP', status: 'Backlog', priority: 'Low', assigneeEmail: 'developer@taskforge.local' },
+  { title: 'DEMO: Review notification preferences', description: 'Gather requirements for user-level notification settings.', projectKey: 'WEB', status: 'Backlog', priority: 'Medium', assigneeEmail: 'reporter@taskforge.local' },
+  { title: 'DEMO: Add saved task filters', description: 'Let users save and reuse common task board filters.', projectKey: 'WEB', status: 'To Do', priority: 'Medium', assigneeEmail: 'developer@taskforge.local' },
+  { title: 'DEMO: Add pagination to project tasks', description: 'Paginate task list responses for larger projects.', projectKey: 'OPS', status: 'In Progress', priority: 'High', assigneeEmail: 'developer@taskforge.local' },
+  { title: 'DEMO: Test task drag and drop', description: 'Verify valid transitions and rejected workflow jumps on the board.', projectKey: 'WEB', status: 'Testing', priority: 'High', assigneeEmail: 'tester@taskforge.local' },
+  { title: 'DEMO: Polish mobile onboarding', description: 'Complete the responsive onboarding flow for new workspaces.', projectKey: 'APP', status: 'Done', priority: 'Medium', assigneeEmail: 'tester@taskforge.local' },
 ];
 
 async function seed(): Promise<void> {

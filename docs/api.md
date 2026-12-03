@@ -17,8 +17,10 @@ Base URL: `http://localhost:5000/api`. Protected routes require `Authorization: 
 
 - Organization admins and project managers can create projects and manage tasks.
 - Developers can update tasks assigned to them.
-- Testers can update task status to `Testing` or `Done`.
+- Testers can move tasks in `Testing` to `Done` or return them to `In Progress`.
 - Reporters can update task title/description.
 - Viewers are read-only.
 
 These are starter rules and should be expanded with project membership and an explicit permission registry before introducing more organization roles or sensitive modules.
+
+Task creation and status transition rules are documented in [task-workflow.md](task-workflow.md).

@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, AppBar, Avatar, Box, Button, Chip, CircularProgress, Container,
-  Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton,
+  Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, Snackbar,
   MenuItem, Paper, Stack, Tab, Tabs, TextField, Toolbar, Typography,
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
 import { ApiError, apiRequest } from './api.js';
 import { useAppDispatch, useAppSelector } from './hooks.js';
 import { clearSession, setSession, type Session } from './store.js';
@@ -181,6 +183,51 @@ function ProjectDialog({ open, onClose, onCreate }: ProjectDialogProps) {
   );
 }
 
+function WorkflowDiagram() {
+  return (
+    <Box className="workflow-content">
+      <Typography variant="h6" fontWeight={700} mb={0.5}>Task status transitions</Typography>
+      <Typography color="text.secondary" variant="body2" mb={3}>
+        Move tasks one step at a time. Managers can make any transition shown below.
+      </Typography>
+      <Box className="workflow-diagram">
+        <Box className="workflow-flow">
+          {columns.map((status, index) => (
+            <Box className="workflow-step-group" key={status}>
+              <Paper className="workflow-stage" elevation={0}>
+                <Typography variant="caption" color="primary" fontWeight={700}>STEP {index + 1}</Typography>
+                <Typography fontWeight={700}>{status}</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {index === 0 ? 'New work' : index === 4 ? 'Complete' : 'Active work'}
+                </Typography>
+              </Paper>
+              {index < columns.length - 1 && <ArrowForwardRoundedIcon className="workflow-arrow" color="action" />}
+            </Box>
+          ))}
+        </Box>
+        <Typography variant="subtitle2" fontWeight={700} mt={3} mb={1}>Return paths</Typography>
+        <Box className="workflow-return-paths">
+          <Paper className="workflow-return-card" elevation={0}>
+            <ReplayRoundedIcon color="primary" />
+            <Box><Typography fontWeight={600}>Testing → In Progress</Typography><Typography variant="caption" color="text.secondary">Return for rework</Typography></Box>
+          </Paper>
+          <Paper className="workflow-return-card" elevation={0}>
+            <ReplayRoundedIcon color="primary" />
+            <Box><Typography fontWeight={600}>Done → In Progress</Typography><Typography variant="caption" color="text.secondary">Reopen · managers only</Typography></Box>
+          </Paper>
+        </Box>
+      </Box>
+      <Typography variant="subtitle2" fontWeight={700} mt={3} mb={1}>Who can move tasks?</Typography>
+      <Box component="ul" className="workflow-permissions">
+        <li>Assigned developers: Backlog → To Do → In Progress → Testing.</li>
+        <li>Testers: move tasks in Testing to Done or return them to In Progress.</li>
+        <li>Organization admins and project managers: any transition shown, including reopening.</li>
+        <li>Reporters and viewers cannot change task status.</li>
+      </Box>
+    </Box>
+  );
+}
+
 function Dashboard() {
   const dispatch = useAppDispatch();
   const session = useAppSelector((state) => state.auth.session);
@@ -189,6 +236,9 @@ function Dashboard() {
   const [tab, setTab] = useState(0);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [workflowError, setWorkflowError] = useState('');
+  const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
+  const [dropTargetStatus, setDropTargetStatus] = useState<TaskStatus | null>(null);
   const [dialog, setDialog] = useState<'task' | 'project' | ''>('');
   const [notice, setNotice] = useState('');
   const token = session?.token;
@@ -236,18 +286,34 @@ function Dashboard() {
     try {
       const updated = await apiRequest<Task>(`/tasks/${task._id}`, { token, method: 'PATCH', body: JSON.stringify({ status }) });
       setTasks((current) => current.map((item) => item._id === updated._id ? updated : item));
-    } catch (requestError) { setError(errorMessage(requestError)); }
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 409) {
+        setWorkflowError(requestError.message);
+      } else {
+        setError(errorMessage(requestError));
+      }
+    }
+  }
+
+  function handleTaskDrop(event: DragEvent<HTMLDivElement>, status: TaskStatus) {
+    event.preventDefault();
+    const taskId = event.dataTransfer.getData('text/plain');
+    const task = tasks.find((item) => item._id === taskId);
+    if (task && task.status !== status) void updateTask(task, status);
+    setDraggingTaskId(null);
+    setDropTargetStatus(null);
   }
 
   const counts = useMemo(() => ({
     active: tasks.filter((task) => task.status !== 'Done').length,
     done: tasks.filter((task) => task.status === 'Done').length,
   }), [tasks]);
-  const selectedStatus = columns[tab - 1];
-  const visibleTasks = tab === 0 ? tasks : tasks.filter((task) => task.status === selectedStatus);
-  const groupedTasks = tab === 0
-    ? columns.map((status) => ({ status, items: visibleTasks.filter((task) => task.status === status) }))
-    : [{ status: selectedStatus, items: visibleTasks }];
+  const workflowTab = columns.length + 1;
+  const selectedStatus = tab > 0 && tab <= columns.length ? columns[tab - 1] : null;
+  const visibleTasks = selectedStatus ? tasks.filter((task) => task.status === selectedStatus) : tasks;
+  const groupedTasks = selectedStatus
+    ? [{ status: selectedStatus, items: visibleTasks }]
+    : columns.map((status) => ({ status, items: visibleTasks.filter((task) => task.status === status) }));
 
   const stats: { label: string; value: number; icon: ReactNode }[] = [
     { label: 'Projects', value: projects.length, icon: <FolderOpenRoundedIcon /> },
@@ -284,21 +350,53 @@ function Dashboard() {
         </Box>
 
         <Paper className="content-card" elevation={0}>
-          <Box className="section-heading"><Box><Typography variant="h6" fontWeight={700}>Task board</Typography><Typography variant="body2" color="text.secondary">Track work from backlog to done</Typography></Box></Box>
+          <Box className="section-heading"><Box><Typography variant="h6" fontWeight={700}>Task board</Typography><Typography variant="body2" color="text.secondary">Drag tasks between columns; workflow rules are enforced by the API.</Typography></Box></Box>
           <Divider />
           <Tabs value={tab} onChange={(_, value: number) => setTab(value)} variant="scrollable" scrollButtons="auto" sx={{ px: 2 }}>
             <Tab label="All tasks" />
             {columns.map((column) => <Tab key={column} label={column} />)}
+            <Tab label="Workflow" />
           </Tabs>
           <Divider />
-          {busy ? <Box className="loading-state"><CircularProgress /></Box> : tasks.length === 0 ? (
+          {tab === workflowTab ? <WorkflowDiagram /> : busy ? <Box className="loading-state"><CircularProgress /></Box> : tasks.length === 0 ? (
             <Box className="empty-state"><AssignmentOutlinedIcon color="disabled" sx={{ fontSize: 44 }} /><Typography variant="h6" mt={1}>Your board is ready</Typography><Typography color="text.secondary" mb={2}>Create a project, then add your first task.</Typography>{projects.length > 0 && <Button variant="contained" onClick={() => setDialog('task')}>Create first task</Button>}</Box>
           ) : (
             <Box className="board-grid">
-              {groupedTasks.map(({ status, items }) => <Paper key={status} className="board-column" elevation={0}>
+              {groupedTasks.map(({ status, items }) => <Paper
+                key={status}
+                className={`board-column${dropTargetStatus === status ? ' is-drop-target' : ''}`}
+                elevation={0}
+                aria-label={`Drop tasks in ${status}`}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = 'move';
+                  setDropTargetStatus(status);
+                }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setDropTargetStatus((current) => current === status ? null : current);
+                  }
+                }}
+                onDrop={(event) => handleTaskDrop(event, status)}
+              >
                 <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1.5}><Typography variant="subtitle2" fontWeight={700}>{status}</Typography><Chip size="small" label={items.length} /></Stack>
                 <Stack spacing={1}>
-                  {items.map((task) => <Paper key={task._id} className="task-card" elevation={0}>
+                  {items.map((task) => <Paper
+                    key={task._id}
+                    className={`task-card${draggingTaskId === task._id ? ' is-dragging' : ''}`}
+                    elevation={0}
+                    draggable
+                    title="Drag to move this task to another column"
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData('text/plain', task._id);
+                      event.dataTransfer.effectAllowed = 'move';
+                      setDraggingTaskId(task._id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingTaskId(null);
+                      setDropTargetStatus(null);
+                    }}
+                  >
                     <Stack direction="row" justifyContent="space-between" alignItems="start" gap={1}><Typography fontWeight={600} variant="body2">{task.title}</Typography><Chip size="small" label={task.priority} color={task.priority === 'Critical' || task.priority === 'High' ? 'error' : 'default'} /></Stack>
                     <Typography variant="caption" color="text.secondary" display="block" mt={1}>{projectKey(task)}{task.assignee?.name ? ` · ${task.assignee.name}` : ''}</Typography>
                     <TextField select size="small" fullWidth value={task.status} onChange={(event) => void updateTask(task, event.target.value as TaskStatus)} sx={{ mt: 1.5 }} aria-label={`Update status for ${task.title}`}>
@@ -321,6 +419,21 @@ function Dashboard() {
 
       <TaskDialog open={dialog === 'task'} onClose={() => setDialog('')} onCreate={createTask} projects={projects} />
       <ProjectDialog open={dialog === 'project'} onClose={() => setDialog('')} onCreate={createProject} />
+      <Snackbar
+        open={Boolean(workflowError)}
+        autoHideDuration={10000}
+        onClose={() => setWorkflowError('')}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity="warning"
+          onClose={() => setWorkflowError('')}
+          action={<Button color="inherit" size="small" onClick={() => { setWorkflowError(''); setTab(workflowTab); }}>Show why</Button>}
+          sx={{ width: '100%' }}
+        >
+          {workflowError}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }
