@@ -9,9 +9,10 @@ Base URL: `http://localhost:5000/api`. Protected routes require `Authorization: 
 | `POST` | `/auth/login` | Public, rate-limited | Exchange email/password for a JWT |
 | `GET` | `/projects` | Authenticated | List projects in the current organization |
 | `POST` | `/projects` | Organization admin, project manager | Create a project |
+| `GET` | `/users` | Organization admin, project manager | List organization users for task assignment |
 | `GET` | `/tasks` | Authenticated | List tasks in the current organization; optional `projectId` filter |
 | `POST` | `/tasks` | Organization admin, project manager, developer, tester, reporter | Create a task |
-| `PATCH` | `/tasks/:id` | Role- and assignment-checked | Update an allowed subset of task fields |
+| `PATCH` | `/tasks/:id` | Role- and assignment-checked | Update task fields, project, or assignee |
 
 ### Role behavior in this milestone
 

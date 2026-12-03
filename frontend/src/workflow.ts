@@ -15,9 +15,12 @@ export function canDropTaskInColumn(
   role: UserRole | undefined,
   userId: string | undefined,
 ): boolean {
-  if (target === task.status) return true;
-  if (!transitions[task.status].includes(target) || !role) return false;
-  if (role === 'organization_admin' || role === 'project_manager') return true;
+  if (target === task.status)
+    return true;
+  if (!transitions[task.status].includes(target) || !role)
+    return false;
+  if (role === 'organization_admin' || role === 'project_manager')
+    return true;
   if (role === 'developer') {
     return task.assignee?._id === userId
       && (task.status === 'Backlog' || task.status === 'To Do' || task.status === 'In Progress');

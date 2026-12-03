@@ -6,6 +6,8 @@ export const taskPriorities = ['Low', 'Medium', 'High', 'Critical'] as const;
 export type TaskPriority = (typeof taskPriorities)[number];
 
 const taskSchema = new mongoose.Schema({
+  number: { type: String, required: true, trim: true },
+  sequence: { type: Number, required: true, min: 1 },
   title: { type: String, required: true, trim: true, maxlength: 200 },
   description: { type: String, trim: true, maxlength: 5000, default: '' },
   status: { type: String, enum: taskStatuses, default: 'To Do' },
@@ -15,6 +17,15 @@ const taskSchema = new mongoose.Schema({
   assignee: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true });
+
+taskSchema.index(
+  { organization: 1, number: 1 },
+  { unique: true, partialFilterExpression: { number: { $type: 'string' } } },
+);
+taskSchema.index(
+  { organization: 1, project: 1, sequence: 1 },
+  { unique: true, partialFilterExpression: { sequence: { $type: 'number' } } },
+);
 
 export type TaskData = InferSchemaType<typeof taskSchema>;
 export default mongoose.model('Task', taskSchema);

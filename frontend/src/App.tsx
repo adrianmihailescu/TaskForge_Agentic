@@ -7,15 +7,20 @@ import {
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded';
+import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
+import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
+import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
+import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import { ApiError, apiRequest } from './api.js';
 import { useAppDispatch, useAppSelector } from './hooks.js';
 import { clearSession, setSession, type Session } from './store.js';
-import type { Project, ProjectForm, Task, TaskForm, TaskPriority, TaskStatus } from './types.js';
+import type { Project, ProjectForm, Task, TaskDetailsForm, TaskForm, TaskPriority, TaskStatus, TaskUpdate, UserSummary } from './types.js';
 import { canDropTaskInColumn } from './workflow.js';
 
 const columns: TaskStatus[] = ['Backlog', 'To Do', 'In Progress', 'Testing', 'Done'];
@@ -35,11 +40,28 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'An unexpected error occurred.';
 }
 
-function projectKey(task: Task): string {
-  return typeof task.project === 'string' ? 'Task' : task.project?.key || 'Task';
+type ThemeMode = 'light' | 'dark';
+interface ThemeProps {
+  themeMode: ThemeMode;
+  onToggleTheme: () => void;
 }
 
-function AuthScreen() {
+function ThemeToggle({ themeMode, onToggleTheme, className }: ThemeProps & { className?: string }) {
+  const nextMode = themeMode === 'light' ? 'dark' : 'light';
+  return (
+    <IconButton
+      className={className}
+      aria-label={`Switch to ${nextMode} mode`}
+      title={`Switch to ${nextMode} mode`}
+      onClick={onToggleTheme}
+      color="inherit"
+    >
+      {themeMode === 'light' ? <DarkModeOutlinedIcon /> : <LightModeOutlinedIcon />}
+    </IconButton>
+  );
+}
+
+function AuthScreen({ themeMode, onToggleTheme }: ThemeProps) {
   const dispatch = useAppDispatch();
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -65,6 +87,7 @@ function AuthScreen() {
 
   return (
     <Box className="auth-page">
+      <ThemeToggle className="auth-theme-toggle" themeMode={themeMode} onToggleTheme={onToggleTheme} />
       <Paper className="auth-card" elevation={0}>
         <Avatar className="brand-mark">T</Avatar>
         <Typography variant="h4" fontWeight={800} mt={2}>TaskForge</Typography>
@@ -184,6 +207,166 @@ function ProjectDialog({ open, onClose, onCreate }: ProjectDialogProps) {
   );
 }
 
+function formatTaskDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}
+
+interface TaskDetailsDialogProps {
+  task: Task | null;
+  projects: Project[];
+  users: UserSummary[];
+  canManage: boolean;
+  canEditDescription: boolean;
+  onClose: () => void;
+  onSave: (taskId: string, changes: TaskUpdate) => Promise<void>;
+}
+
+function TaskDetailsDialog({ task, projects, users, canManage, canEditDescription, onClose, onSave }: TaskDetailsDialogProps) {
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [form, setForm] = useState<TaskDetailsForm>({ description: '', projectId: '', assigneeId: '' });
+
+  useEffect(() => {
+    if (!task) return;
+    setForm({
+      description: task.description,
+      projectId: typeof task.project === 'string' ? task.project : task.project._id,
+      assigneeId: task.assignee?._id || '',
+    });
+    setEditing(false);
+    setSaveError('');
+  }, [task?._id]);
+
+  if (!task) return null;
+  const currentTask = task;
+  const projectLabel = typeof task.project === 'string' ? task.project : `${task.project.name} (${task.project.key})`;
+  const creatorLabel = typeof task.createdBy === 'string' ? task.createdBy : `${task.createdBy.name} · ${task.createdBy.email}`;
+
+  function cancelEdit() {
+    setForm({
+      description: currentTask.description,
+      projectId: typeof currentTask.project === 'string' ? currentTask.project : currentTask.project._id,
+      assigneeId: currentTask.assignee?._id || '',
+    });
+    setEditing(false);
+    setSaveError('');
+  }
+
+  async function saveChanges() {
+    const changes: TaskUpdate = {};
+    if (canEditDescription && form.description !== currentTask.description) changes.description = form.description;
+    if (canManage) {
+      const currentProjectId = typeof currentTask.project === 'string' ? currentTask.project : currentTask.project._id;
+      if (form.projectId !== currentProjectId) changes.projectId = form.projectId;
+      if (form.assigneeId !== (currentTask.assignee?._id || '')) changes.assigneeId = form.assigneeId || null;
+    }
+    if (!Object.keys(changes).length) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    setSaveError('');
+    try {
+      await onSave(currentTask._id, changes);
+      setEditing(false);
+    } catch (error) {
+      setSaveError(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>
+        <Stack direction="row" justifyContent="space-between" alignItems="start" gap={2}>
+          <Box minWidth={0}>
+            <Typography variant="h6" fontWeight={700} component="div">{task.title}</Typography>
+            <Typography variant="caption" color="text.secondary">Task number: {task.number}</Typography>
+          </Box>
+          <Stack direction="row" alignItems="center" spacing={1}>
+            <Chip label={task.priority} color={task.priority === 'Critical' || task.priority === 'High' ? 'error' : 'default'} />
+            {canManage || canEditDescription ? (
+              <Button
+                size="small"
+                startIcon={<EditRoundedIcon />}
+                onClick={() => editing ? cancelEdit() : setEditing(true)}
+              >
+                {editing ? 'Cancel' : 'Edit'}
+              </Button>
+            ) : null}
+            <IconButton aria-label="Close task details" onClick={onClose} size="small">
+              <CloseRoundedIcon />
+            </IconButton>
+          </Stack>
+        </Stack>
+      </DialogTitle>
+      <DialogContent dividers>
+        <Stack spacing={2}>
+          <Box>
+            <Typography variant="overline" color="text.secondary" display="block">Description</Typography>
+            {editing && canEditDescription
+              ? <TextField fullWidth multiline minRows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
+              : <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{task.description || 'No description provided.'}</Typography>}
+          </Box>
+          <Stack spacing={2}>
+            <Box>
+              <Typography variant="overline" color="text.secondary" display="block">Status</Typography>
+              <Typography variant="body2">{task.status}</Typography>
+            </Box>
+            <Box sx={{ width: '100%' }}>
+              <Typography variant="overline" color="text.secondary" display="block">Project</Typography>
+              {editing && canManage ? (
+                <TextField select size="small" fullWidth value={form.projectId} onChange={(event) => setForm({ ...form, projectId: event.target.value })}>
+                  {projects.map((project) => <MenuItem key={project._id} value={project._id}>{project.name} ({project.key})</MenuItem>)}
+                </TextField>
+              ) : <Typography variant="body2">{projectLabel}</Typography>}
+            </Box>
+          </Stack>
+          <Divider />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>
+            <Box>
+              <Typography variant="overline" color="text.secondary" display="block">Assignee</Typography>
+              {editing && canManage ? (
+                <TextField select size="small" SelectProps={{ displayEmpty: true }} value={form.assigneeId} onChange={(event) => setForm({ ...form, assigneeId: event.target.value })} sx={{ minWidth: 220 }}>
+                  <MenuItem value="">Unassigned</MenuItem>
+                  {users.map((user) => <MenuItem key={user._id} value={user._id}>{user.name} · {user.email}</MenuItem>)}
+                </TextField>
+              ) : <Typography variant="body2">{task.assignee ? `${task.assignee.name} · ${task.assignee.email}` : 'Unassigned'}</Typography>}
+            </Box>
+            <Box>
+              <Typography variant="overline" color="text.secondary">Created by</Typography>
+              <Typography variant="body2">{creatorLabel}</Typography>
+            </Box>
+          </Stack>
+          <Divider />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>
+            <Box>
+              <Typography variant="overline" color="text.secondary">Created</Typography>
+              <Typography variant="body2">{formatTaskDate(task.createdAt)}</Typography>
+            </Box>
+            <Box>
+              <Typography variant="overline" color="text.secondary">Last updated</Typography>
+              <Typography variant="body2">{formatTaskDate(task.updatedAt)}</Typography>
+            </Box>
+          </Stack>
+          {saveError && <Alert severity="error">{saveError}</Alert>}
+        </Stack>
+      </DialogContent>
+      {editing && (
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={cancelEdit} disabled={saving}>Cancel</Button>
+          <Button onClick={() => void saveChanges()} variant="contained" startIcon={saving ? <CircularProgress size={16} /> : <SaveRoundedIcon />} disabled={saving}>
+            Save changes
+          </Button>
+        </DialogActions>
+      )}
+    </Dialog>
+  );
+}
+
 function WorkflowDiagram() {
   return (
     <Box className="workflow-content">
@@ -229,11 +412,12 @@ function WorkflowDiagram() {
   );
 }
 
-function Dashboard() {
+function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
   const dispatch = useAppDispatch();
   const session = useAppSelector((state) => state.auth.session);
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [users, setUsers] = useState<UserSummary[]>([]);
   const [tab, setTab] = useState(0);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -242,26 +426,30 @@ function Dashboard() {
   const [dropTargetStatus, setDropTargetStatus] = useState<TaskStatus | null>(null);
   const [dialog, setDialog] = useState<'task' | 'project' | ''>('');
   const [notice, setNotice] = useState('');
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const token = session?.token;
+  const canManage = session?.user.role === 'organization_admin' || session?.user.role === 'project_manager';
 
   const loadData = useCallback(async () => {
     if (!token) return;
     setBusy(true);
     setError('');
     try {
-      const [projectData, taskData] = await Promise.all([
+      const [projectData, taskData, userData] = await Promise.all([
         apiRequest<Project[]>('/projects', { token }),
         apiRequest<Task[]>('/tasks', { token }),
+        canManage ? apiRequest<UserSummary[]>('/users', { token }) : Promise.resolve([] as UserSummary[]),
       ]);
       setProjects(projectData);
       setTasks(taskData);
+      setUsers(userData);
     } catch (requestError) {
       setError(errorMessage(requestError));
       if (requestError instanceof ApiError && requestError.status === 401) dispatch(clearSession());
     } finally {
       setBusy(false);
     }
-  }, [dispatch, token]);
+  }, [canManage, dispatch, token]);
 
   useEffect(() => { void loadData(); }, [loadData]);
 
@@ -294,6 +482,17 @@ function Dashboard() {
         setError(errorMessage(requestError));
       }
     }
+  }
+
+  async function updateTaskDetails(taskId: string, changes: TaskUpdate) {
+    const updated = await apiRequest<Task>(`/tasks/${taskId}`, {
+      token,
+      method: 'PATCH',
+      body: JSON.stringify(changes),
+    });
+    setTasks((current) => current.map((task) => task._id === updated._id ? updated : task));
+    setSelectedTask(updated);
+    setNotice('Task details updated');
   }
 
   function handleTaskDrop(event: DragEvent<HTMLDivElement>, status: TaskStatus) {
@@ -339,6 +538,7 @@ function Dashboard() {
           <Avatar className="brand-mark small">T</Avatar>
           <Typography variant="h6" fontWeight={800} ml={1}>TaskForge</Typography>
           <Box flexGrow={1} />
+          <ThemeToggle themeMode={themeMode} onToggleTheme={onToggleTheme} />
           <Chip label={session?.user?.role.replaceAll('_', ' ')} size="small" variant="outlined" sx={{ mr: 1 }} />
           <Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' }, mr: 1 }}>{session?.user?.name}</Typography>
           <IconButton aria-label="Sign out" onClick={() => dispatch(clearSession())}><LogoutRoundedIcon /></IconButton>
@@ -404,6 +604,10 @@ function Dashboard() {
                     elevation={0}
                     draggable
                     title="Drag to move this task to another column"
+                    onClick={(event) => {
+                      if (event.target instanceof HTMLElement && event.target.closest('.MuiInputBase-root')) return;
+                      setSelectedTask(task);
+                    }}
                     onDragStart={(event) => {
                       event.dataTransfer.setData('text/plain', task._id);
                       event.dataTransfer.effectAllowed = 'move';
@@ -414,9 +618,10 @@ function Dashboard() {
                       setDropTargetStatus(null);
                     }}
                   >
-                    <Stack direction="row" justifyContent="space-between" alignItems="start" gap={1}><Typography fontWeight={600} variant="body2">{task.title}</Typography><Chip size="small" label={task.priority} color={task.priority === 'Critical' || task.priority === 'High' ? 'error' : 'default'} /></Stack>
-                    <Typography variant="caption" color="text.secondary" display="block" mt={1}>{projectKey(task)}{task.assignee?.name ? ` · ${task.assignee.name}` : ''}</Typography>
-                    <TextField select size="small" fullWidth value={task.status} onChange={(event) => void updateTask(task, event.target.value as TaskStatus)} sx={{ mt: 1.5 }} aria-label={`Update status for ${task.title}`}>
+                    <Stack direction="row" justifyContent="space-between" alignItems="start" gap={1}><Button aria-label={`View details for ${task.title}`} onClick={(event) => { event.stopPropagation(); setSelectedTask(task); }} sx={{ justifyContent: 'flex-start', minWidth: 0, p: 0, textAlign: 'left', textTransform: 'none', fontSize: '0.875rem', fontWeight: 600, lineHeight: 1.4 }}>{task.title}</Button><Chip size="small" label={task.priority} color={task.priority === 'Critical' || task.priority === 'High' ? 'error' : 'default'} /></Stack>
+                    <Typography variant="caption" color="text.secondary" display="block" mt={1} noWrap title={task.number}>{task.number}</Typography>
+                    <Typography variant="caption" color="text.secondary" display="block">{task.assignee ? `Assigned to ${task.assignee.name}` : 'Unassigned'}</Typography>
+                    <TextField select size="small" fullWidth value={task.status} onClick={(event) => event.stopPropagation()} onChange={(event) => void updateTask(task, event.target.value as TaskStatus)} sx={{ mt: 1.5 }} aria-label={`Update status for ${task.title}`}>
                       {columns.map((column) => <MenuItem key={column} value={column}>{column}</MenuItem>)}
                     </TextField>
                   </Paper>)}
@@ -436,6 +641,19 @@ function Dashboard() {
 
       <TaskDialog open={dialog === 'task'} onClose={() => setDialog('')} onCreate={createTask} projects={projects} />
       <ProjectDialog open={dialog === 'project'} onClose={() => setDialog('')} onCreate={createProject} />
+      <TaskDetailsDialog
+        task={selectedTask}
+        projects={projects}
+        users={users}
+        canManage={Boolean(canManage)}
+        canEditDescription={Boolean(
+          canManage
+          || session?.user.role === 'reporter'
+          || (session?.user.role === 'developer' && selectedTask?.assignee?._id === session.user.id)
+        )}
+        onClose={() => setSelectedTask(null)}
+        onSave={updateTaskDetails}
+      />
       <Snackbar
         open={Boolean(workflowError)}
         autoHideDuration={10000}
@@ -455,7 +673,9 @@ function Dashboard() {
   );
 }
 
-export default function App() {
+export default function App({ themeMode, onToggleTheme }: ThemeProps) {
   const session = useAppSelector((state) => state.auth.session);
-  return session?.token ? <Dashboard /> : <AuthScreen />;
+  return session?.token
+    ? <Dashboard themeMode={themeMode} onToggleTheme={onToggleTheme} />
+    : <AuthScreen themeMode={themeMode} onToggleTheme={onToggleTheme} />;
 }

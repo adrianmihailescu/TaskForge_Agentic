@@ -9,6 +9,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "seed": "tsx src/seed.ts",
+    "migrate:task-numbers": "tsx src/migrateTaskNumbers.ts",
     "test": "tsx --test src/**/*.test.ts"
   },
   "dependencies": {

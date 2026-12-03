@@ -4,6 +4,7 @@ import Task, { taskPriorities, taskStatuses, type TaskPriority, type TaskStatus 
 import User from '../../models/User.js';
 import { requireRole } from '../../middleware/auth.js';
 import { canRoleTransitionTask, isValidTaskTransition } from './workflow.js';
+import { allocateTaskNumber, nextProjectTaskSequence } from './taskNumber.js';
 
 interface CreateTaskBody {
   title?: unknown;
@@ -19,12 +20,13 @@ interface TaskPatch {
   description?: unknown;
   priority?: unknown;
   status?: unknown;
+  projectId?: unknown;
   assigneeId?: unknown;
 }
 
 const router = Router();
 const populateTask = (query: ReturnType<typeof Task.findById>) =>
-  query.populate('project', 'name key').populate('assignee', 'name email');
+  query.populate('project', 'name key').populate('assignee', 'name email').populate('createdBy', 'name email');
 const managers = ['organization_admin', 'project_manager'] as const;
 const staff = [...managers, 'developer', 'tester', 'reporter'] as const;
 
@@ -38,7 +40,7 @@ router.get('/', async (req, res, next) => {
       filter.project = req.query.projectId;
     }
     const tasks = await Task.find(filter).sort({ updatedAt: -1 })
-      .populate('project', 'name key').populate('assignee', 'name email').lean();
+      .populate('project', 'name key').populate('assignee', 'name email').populate('createdBy', 'name email').lean();
     return res.json(tasks);
   } catch (error) { return next(error); }
 });
@@ -59,7 +61,7 @@ router.post<{}, unknown, CreateTaskBody>('/', requireRole(...staff), async (req,
     if (assigneeId && !managers.includes(req.user!.role as (typeof managers)[number])) {
       return res.status(403).json({ message: 'Only managers can assign tasks.' });
     }
-    const project = await Project.findOne({ _id: projectId, organization: req.user!.organization }).select('_id');
+    const project = await Project.findOne({ _id: projectId, organization: req.user!.organization }).select('_id name');
     if (!project) return res.status(404).json({ message: 'Project not found in your organization.' });
     let assignee = null;
     if (typeof assigneeId === 'string') {
@@ -68,7 +70,10 @@ router.post<{}, unknown, CreateTaskBody>('/', requireRole(...staff), async (req,
     } else if (assigneeId !== undefined && assigneeId !== null) {
       return res.status(400).json({ message: 'Assignee ID must be a string.' });
     }
+    const sequence = await nextProjectTaskSequence(req.user!.organization, project.id);
     const task = await Task.create({
+      number: await allocateTaskNumber(req.user!.organization, project.name, sequence, title.trim()),
+      sequence,
       title: title.trim(),
       description: typeof description === 'string' ? description.trim() : '',
       project: project.id,
@@ -89,9 +94,9 @@ router.patch<{ id: string }, unknown, TaskPatch>('/:id', requireRole(...staff), 
 
     const patch = req.body;
     const fields = Object.keys(patch);
-    const allowedFields = ['title', 'description', 'priority', 'status', 'assigneeId'];
+    const allowedFields = ['title', 'description', 'priority', 'status', 'projectId', 'assigneeId'];
     if (!fields.length || fields.some((field) => !allowedFields.includes(field))) {
-      return res.status(400).json({ message: 'Only task title, description, priority, status, and assignee can be updated.' });
+      return res.status(400).json({ message: 'Only task title, description, priority, status, project, and assignee can be updated.' });
     }
     const isManager = managers.includes(req.user!.role as (typeof managers)[number]);
     if (!isManager && (req.user!.role === 'viewer' || (req.user!.role === 'developer' && task.assignee?.toString() !== req.user!.id))) {
@@ -127,11 +132,35 @@ router.patch<{ id: string }, unknown, TaskPatch>('/:id', requireRole(...staff), 
     if (patch.description !== undefined && typeof patch.description !== 'string') {
       return res.status(400).json({ message: 'Task description must be a string.' });
     }
+    let destinationProject = null;
+    if (patch.projectId !== undefined) {
+      if (!isManager) return res.status(403).json({ message: 'Only managers can move tasks between projects.' });
+      if (typeof patch.projectId !== 'string') return res.status(400).json({ message: 'Project ID must be a string.' });
+      destinationProject = await Project.findOne({
+        _id: patch.projectId,
+        organization: req.user!.organization,
+      }).select('_id name');
+      if (!destinationProject) return res.status(404).json({ message: 'Project not found in your organization.' });
+    }
 
+    const titleChanged = typeof patch.title === 'string' && patch.title.trim() !== task.title;
+    const projectChanged = Boolean(destinationProject && !destinationProject.id.equals(task.project));
     if (typeof patch.title === 'string') task.title = patch.title.trim();
     if (typeof patch.description === 'string') task.description = patch.description.trim();
     if (typeof patch.priority === 'string') task.priority = patch.priority as TaskPriority;
     if (typeof patch.status === 'string') task.status = patch.status as TaskStatus;
+    if (destinationProject) task.project = destinationProject.id;
+    if (titleChanged || projectChanged) {
+      if (projectChanged && destinationProject) {
+        task.sequence = await nextProjectTaskSequence(req.user!.organization, destinationProject.id);
+      }
+      const currentProject = destinationProject || await Project.findOne({
+        _id: task.project,
+        organization: req.user!.organization,
+      }).select('name');
+      if (!currentProject) return res.status(404).json({ message: 'Project not found in your organization.' });
+      task.number = await allocateTaskNumber(req.user!.organization, currentProject.name, task.sequence, task.title, task._id);
+    }
     if (patch.assigneeId !== undefined) {
       if (!isManager) return res.status(403).json({ message: 'Only managers can reassign tasks.' });
       if (patch.assigneeId !== null && typeof patch.assigneeId !== 'string') {
