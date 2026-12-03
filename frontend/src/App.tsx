@@ -16,6 +16,7 @@ import { ApiError, apiRequest } from './api.js';
 import { useAppDispatch, useAppSelector } from './hooks.js';
 import { clearSession, setSession, type Session } from './store.js';
 import type { Project, ProjectForm, Task, TaskForm, TaskPriority, TaskStatus } from './types.js';
+import { canDropTaskInColumn } from './workflow.js';
 
 const columns: TaskStatus[] = ['Backlog', 'To Do', 'In Progress', 'Testing', 'Done'];
 const priorities: TaskPriority[] = ['Low', 'Medium', 'High', 'Critical'];
@@ -299,7 +300,13 @@ function Dashboard() {
     event.preventDefault();
     const taskId = event.dataTransfer.getData('text/plain');
     const task = tasks.find((item) => item._id === taskId);
-    if (task && task.status !== status) void updateTask(task, status);
+    if (task && task.status !== status) {
+      if (canDropTaskInColumn(task, status, session?.user.role, session?.user.id)) {
+        void updateTask(task, status);
+      } else {
+        setWorkflowError(`Your role cannot move this task from ${task.status} to ${status}.`);
+      }
+    }
     setDraggingTaskId(null);
     setDropTargetStatus(null);
   }
@@ -310,6 +317,10 @@ function Dashboard() {
   }), [tasks]);
   const workflowTab = columns.length + 1;
   const selectedStatus = tab > 0 && tab <= columns.length ? columns[tab - 1] : null;
+  const draggingTask = tasks.find((task) => task._id === draggingTaskId);
+  const canDropInColumn = (status: TaskStatus) => draggingTask
+    ? canDropTaskInColumn(draggingTask, status, session?.user.role, session?.user.id)
+    : false;
   const visibleTasks = selectedStatus ? tasks.filter((task) => task.status === selectedStatus) : tasks;
   const groupedTasks = selectedStatus
     ? [{ status: selectedStatus, items: visibleTasks }]
@@ -364,13 +375,19 @@ function Dashboard() {
             <Box className="board-grid">
               {groupedTasks.map(({ status, items }) => <Paper
                 key={status}
-                className={`board-column${dropTargetStatus === status ? ' is-drop-target' : ''}`}
+                className={[
+                  'board-column',
+                  dropTargetStatus === status ? 'is-drop-target' : '',
+                  draggingTask && !canDropInColumn(status) ? 'is-drop-disabled' : '',
+                ].filter(Boolean).join(' ')}
                 elevation={0}
                 aria-label={`Drop tasks in ${status}`}
+                aria-disabled={Boolean(draggingTask && !canDropInColumn(status))}
                 onDragOver={(event) => {
                   event.preventDefault();
-                  event.dataTransfer.dropEffect = 'move';
-                  setDropTargetStatus(status);
+                  const canDrop = canDropInColumn(status);
+                  event.dataTransfer.dropEffect = canDrop ? 'move' : 'none';
+                  setDropTargetStatus(canDrop ? status : null);
                 }}
                 onDragLeave={(event) => {
                   if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {

@@ -20,6 +20,8 @@ body { background: #edf6fc; color: #172b3a; }
 .board-grid { display: grid; grid-template-columns: repeat(5, minmax(205px, 1fr)); gap: 12px; padding: 18px; overflow-x: auto; }
 .board-column { min-height: 180px; padding: 12px; background: #f1f8fd !important; border: 1px solid #e1eef7; transition: background-color 140ms ease, border-color 140ms ease; }
 .board-column.is-drop-target { background: #e2f2fc !important; border-color: #2583c5; }
+.board-column.is-drop-disabled { background: #edf0f2 !important; border-color: #d7dce0; color: #89949c; opacity: 0.55; cursor: not-allowed; }
+.board-column.is-drop-disabled * { cursor: not-allowed !important; }
 .task-card { padding: 14px; border: 1px solid #dcebf5; background: #ffffff !important; cursor: grab; }
 .task-card:active { cursor: grabbing; }
 .task-card.is-dragging { opacity: 0.45; }
