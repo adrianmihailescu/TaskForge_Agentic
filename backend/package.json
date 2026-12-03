@@ -8,6 +8,7 @@
     "start": "node dist/server.js",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "seed": "tsx src/seed.ts",
     "test": "tsx --test src/**/*.test.ts"
   },
   "dependencies": {

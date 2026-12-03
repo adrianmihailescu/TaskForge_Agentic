@@ -1,0 +1,112 @@
+import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
+import { env } from './config/env.js';
+import Organization from './models/Organization.js';
+import Project from './models/Project.js';
+import Task, { type TaskPriority, type TaskStatus } from './models/Task.js';
+import User, { type UserRole } from './models/User.js';
+
+if (env.nodeEnv === 'production') {
+  throw new Error('Demo seed data is disabled in production.');
+}
+
+const demoPassword = process.env.DEMO_PASSWORD || 'TaskForgeDemo123!';
+if (demoPassword.length < 12 || demoPassword.length > 72) {
+  throw new Error('DEMO_PASSWORD must be between 12 and 72 characters.');
+}
+
+const demoUsers: { name: string; email: string; role: UserRole }[] = [
+  { name: 'Alex Morgan', email: 'admin@taskforge.local', role: 'organization_admin' },
+  { name: 'Jordan Lee', email: 'manager@taskforge.local', role: 'project_manager' },
+  { name: 'Sam Rivera', email: 'developer@taskforge.local', role: 'developer' },
+  { name: 'Taylor Kim', email: 'tester@taskforge.local', role: 'tester' },
+  { name: 'Casey Patel', email: 'reporter@taskforge.local', role: 'reporter' },
+  { name: 'Riley Chen', email: 'viewer@taskforge.local', role: 'viewer' },
+];
+
+const demoProjects = [
+  { name: 'Website Refresh', key: 'WEB', description: 'Redesign and rebuild the public marketing website.' },
+  { name: 'Mobile App', key: 'APP', description: 'Improve the TaskForge mobile experience.' },
+  { name: 'Platform Reliability', key: 'OPS', description: 'Improve performance, observability, and reliability.' },
+];
+
+interface DemoTask {
+  title: string;
+  description: string;
+  projectKey: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  assigneeEmail: string;
+}
+
+const demoTasks: DemoTask[] = [
+  { title: 'DEMO: Build responsive project overview', description: 'Create a responsive overview for the project workspace.', projectKey: 'WEB', status: 'In Progress', priority: 'High', assigneeEmail: 'developer@taskforge.local' },
+  { title: 'DEMO: Review navigation accessibility', description: 'Check keyboard navigation and accessible names.', projectKey: 'WEB', status: 'Testing', priority: 'Medium', assigneeEmail: 'tester@taskforge.local' },
+  { title: 'DEMO: Add project search', description: 'Allow users to search projects by name and key.', projectKey: 'WEB', status: 'To Do', priority: 'Medium', assigneeEmail: 'developer@taskforge.local' },
+  { title: 'DEMO: Improve task detail layout', description: 'Make task details easier to scan on smaller screens.', projectKey: 'APP', status: 'Backlog', priority: 'Low', assigneeEmail: 'developer@taskforge.local' },
+  { title: 'DEMO: Verify login error states', description: 'Confirm invalid credentials produce clear feedback.', projectKey: 'APP', status: 'Done', priority: 'High', assigneeEmail: 'tester@taskforge.local' },
+  { title: 'DEMO: Add API health monitoring', description: 'Document and monitor the API health endpoint.', projectKey: 'OPS', status: 'To Do', priority: 'High', assigneeEmail: 'developer@taskforge.local' },
+  { title: 'DEMO: Report slow dashboard loading', description: 'Investigate the dashboard response time on large projects.', projectKey: 'OPS', status: 'Backlog', priority: 'Critical', assigneeEmail: 'reporter@taskforge.local' },
+  { title: 'DEMO: Check release readiness', description: 'Review the completed sample release checklist.', projectKey: 'OPS', status: 'Done', priority: 'Medium', assigneeEmail: 'manager@taskforge.local' },
+];
+
+async function seed(): Promise<void> {
+  await mongoose.connect(env.mongoUri);
+  try {
+    const organization = await Organization.findOneAndUpdate(
+      { slug: 'taskforge-demo' },
+      { $set: { name: 'TaskForge Demo Workspace' } },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
+
+    const passwordHash = await bcrypt.hash(demoPassword, 12);
+    const users = await Promise.all(demoUsers.map((userData) => User.findOneAndUpdate(
+      { email: userData.email },
+      {
+        $set: { ...userData, organization: organization.id, passwordHash },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    )));
+    const userByEmail = new Map(users.map((user) => [user.email, user]));
+
+    const projects = await Promise.all(demoProjects.map((projectData) => Project.findOneAndUpdate(
+      { organization: organization.id, key: projectData.key },
+      {
+        $set: { ...projectData, organization: organization.id, createdBy: userByEmail.get('admin@taskforge.local')!.id },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    )));
+    const projectByKey = new Map(projects.map((project) => [project.key, project]));
+
+    await Promise.all(demoTasks.map((taskData) => {
+      const project = projectByKey.get(taskData.projectKey)!;
+      const assignee = userByEmail.get(taskData.assigneeEmail)!;
+      return Task.findOneAndUpdate(
+        { organization: organization.id, project: project.id, title: taskData.title },
+        {
+          $set: {
+            title: taskData.title,
+            description: taskData.description,
+            status: taskData.status,
+            priority: taskData.priority,
+            project: project.id,
+            organization: organization.id,
+            assignee: assignee.id,
+            createdBy: userByEmail.get('manager@taskforge.local')!.id,
+          },
+        },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      );
+    }));
+
+    console.log(`Seeded demo workspace with ${users.length} users, ${projects.length} projects, and ${demoTasks.length} tasks.`);
+    console.log(`Demo password: ${demoPassword === 'TaskForgeDemo123!' ? 'TaskForgeDemo123!' : '(set in DEMO_PASSWORD)'}`);
+  } finally {
+    await mongoose.disconnect();
+  }
+}
+
+seed().catch((error: unknown) => {
+  console.error('Failed to seed demo data:', error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+});

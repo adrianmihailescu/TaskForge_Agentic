@@ -22,6 +22,8 @@ TaskForge is a TypeScript project and task management starter built with React, 
 
 To run either app separately, use `npm run dev --workspace frontend` or `npm run dev --workspace backend`.
 
+To load the documented local demo organization, run `npm run seed` after MongoDB is available. See [docs/database.md](docs/database.md) for sample accounts and password details.
+
 ## Included in this starter
 
 - Account registration and login with bcrypt-hashed passwords and JWT sessions.
