@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import {
-  Accordion, AccordionDetails, AccordionSummary, Alert, AppBar, Avatar, Box, Button, Chip, CircularProgress, Container,
-  Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, Snackbar,
+  Accordion, AccordionDetails, AccordionSummary, Alert, AppBar, Avatar, Badge, Box, Button, Chip, CircularProgress, Container,
+  Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, List, ListItemButton, ListItemText, Popover, Snackbar,
   MenuItem, Paper, Stack, Tab, Tabs, TextField, Toolbar, Typography,
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
@@ -15,6 +15,7 @@ import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+import NotificationsNoneRoundedIcon from '@mui/icons-material/NotificationsNoneRounded';
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import { ApiError, apiRequest } from './api.js';
@@ -412,6 +413,149 @@ function WorkflowDiagram() {
   );
 }
 
+const urgencyLevels: TaskPriority[] = ['Critical', 'High', 'Medium', 'Low'];
+const urgencyColors: Record<TaskPriority, 'error' | 'warning' | 'info' | 'success'> = {
+  Critical: 'error',
+  High: 'warning',
+  Medium: 'info',
+  Low: 'success',
+};
+
+function AdminUserTaskCard({
+  name,
+  role,
+  tasks,
+  projects,
+  avatarLabel,
+}: {
+  name: string;
+  role: string;
+  tasks: Task[];
+  projects: Project[];
+  avatarLabel?: string;
+}) {
+  const projectIds = new Set(tasks.map((task) => typeof task.project === 'string' ? task.project : task.project._id));
+  const initials = avatarLabel || name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+
+  return (
+    <Paper elevation={0} sx={{ p: 2, border: 1, borderColor: 'divider' }}>
+      <Stack direction="row" alignItems="center" spacing={1.25} mb={1.5}>
+        <Avatar className="brand-mark">{initials}</Avatar>
+        <Box minWidth={0} flexGrow={1}>
+          <Typography fontWeight={700} noWrap>{name}</Typography>
+          <Typography variant="caption" color="text.secondary">{role}</Typography>
+        </Box>
+        <Chip label={`${tasks.length} tasks`} size="small" />
+      </Stack>
+      <Stack direction="row" spacing={0.75} mb={1.5}>
+        <Chip label={`${projectIds.size} projects`} size="small" variant="outlined" />
+      </Stack>
+      {tasks.length === 0 ? (
+        <Typography variant="body2" color="text.secondary" py={1}>No tasks match this urgency filter.</Typography>
+      ) : (
+        <Stack divider={<Divider flexItem />} spacing={0}>
+          {tasks.map((task) => {
+            const project = typeof task.project === 'string'
+              ? projects.find((item) => item._id === task.project)
+              : task.project;
+            return (
+              <Box key={task._id} py={1}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
+                  <Box minWidth={0}>
+                    <Typography variant="caption" color="text.secondary" display="block">{task.number}</Typography>
+                    <Typography variant="body2" fontWeight={600}>{task.title}</Typography>
+                  </Box>
+                  <Chip label={task.priority} color={urgencyColors[task.priority]} size="small" />
+                </Stack>
+                <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1} mt={0.5}>
+                  <Typography variant="caption" color="text.secondary" noWrap>
+                    {project ? `${project.key} · ${project.name}` : 'Project unavailable'}
+                  </Typography>
+                  <Chip label={task.status} size="small" variant="outlined" />
+                </Stack>
+              </Box>
+            );
+          })}
+        </Stack>
+      )}
+    </Paper>
+  );
+}
+
+function AdminOverview({ projects, tasks, users }: { projects: Project[]; tasks: Task[]; users: UserSummary[] }) {
+  const [urgencyFilter, setUrgencyFilter] = useState<TaskPriority | 'All'>('All');
+  const [userFilter, setUserFilter] = useState('all');
+  const urgencyFilteredTasks = tasks.filter((task) => urgencyFilter === 'All' || task.priority === urgencyFilter);
+  const visibleUsers = userFilter === 'all' ? users : users.filter((user) => user._id === userFilter);
+  const unassignedTasks = urgencyFilteredTasks.filter((task) => !task.assignee);
+  const filteredTasks = userFilter === 'all'
+    ? urgencyFilteredTasks
+    : userFilter === 'unassigned'
+      ? unassignedTasks
+      : urgencyFilteredTasks.filter((task) => task.assignee?._id === userFilter);
+  const projectIds = new Set(filteredTasks.map((task) => typeof task.project === 'string' ? task.project : task.project._id));
+  const assignedUserIds = new Set(filteredTasks.flatMap((task) => task.assignee ? [task.assignee._id] : []));
+
+  return (
+    <Box sx={{ p: { xs: 2, md: 3 } }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={2} mb={1}>
+        <Box>
+          <Typography variant="h6" fontWeight={700}>Work by user</Typography>
+          <Typography variant="body2" color="text.secondary">Assigned tasks, projects, and urgency across the organization.</Typography>
+        </Box>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} sx={{ width: { xs: '100%', sm: 'auto' } }}>
+          <TextField
+            select
+            size="small"
+            label="User filter"
+            value={userFilter}
+            onChange={(event) => setUserFilter(event.target.value)}
+            sx={{ minWidth: 180 }}
+          >
+            <MenuItem value="all">All users</MenuItem>
+            {users.map((user) => <MenuItem key={user._id} value={user._id}>{user.name}</MenuItem>)}
+            <MenuItem value="unassigned">Unassigned</MenuItem>
+          </TextField>
+          <TextField
+            select
+            size="small"
+            label="Urgency filter"
+            value={urgencyFilter}
+            onChange={(event) => setUrgencyFilter(event.target.value as TaskPriority | 'All')}
+            sx={{ minWidth: 180 }}
+          >
+            <MenuItem value="All">All urgencies</MenuItem>
+            {urgencyLevels.map((urgency) => <MenuItem key={urgency} value={urgency}>{urgency}</MenuItem>)}
+          </TextField>
+        </Stack>
+      </Stack>
+      <Typography variant="caption" color="text.secondary" display="block" mb={2}>
+        {filteredTasks.length} tasks · {projectIds.size} projects · {assignedUserIds.size} assigned users
+      </Typography>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' }, gap: 2 }}>
+        {visibleUsers.map((user) => (
+          <AdminUserTaskCard
+            key={user._id}
+            name={user.name}
+            role={user.role.replaceAll('_', ' ')}
+            projects={projects}
+            tasks={filteredTasks.filter((task) => task.assignee?._id === user._id)}
+          />
+        ))}
+        {(userFilter === 'all' || userFilter === 'unassigned') && unassignedTasks.length > 0 && (
+          <AdminUserTaskCard
+            name="Unassigned tasks"
+            role="No assignee"
+            avatarLabel="—"
+            projects={projects}
+            tasks={unassignedTasks}
+          />
+        )}
+      </Box>
+    </Box>
+  );
+}
+
 function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
   const dispatch = useAppDispatch();
   const session = useAppSelector((state) => state.auth.session);
@@ -420,6 +564,7 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [tab, setTab] = useState(0);
   const [busy, setBusy] = useState(true);
+  const [tasksLoadFailed, setTasksLoadFailed] = useState(false);
   const [error, setError] = useState('');
   const [workflowError, setWorkflowError] = useState('');
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
@@ -427,12 +572,18 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
   const [dialog, setDialog] = useState<'task' | 'project' | ''>('');
   const [notice, setNotice] = useState('');
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [notificationAnchorEl, setNotificationAnchorEl] = useState<HTMLElement | null>(null);
   const token = session?.token;
   const canManage = session?.user.role === 'organization_admin' || session?.user.role === 'project_manager';
+  const assignedTasks = useMemo(
+    () => tasks.filter((task) => task.assignee?._id === session?.user.id),
+    [session?.user.id, tasks],
+  );
 
   const loadData = useCallback(async () => {
     if (!token) return;
     setBusy(true);
+    setTasksLoadFailed(false);
     setError('');
     try {
       const [projectData, taskData, userData] = await Promise.all([
@@ -444,6 +595,7 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
       setTasks(taskData);
       setUsers(userData);
     } catch (requestError) {
+      setTasksLoadFailed(true);
       setError(errorMessage(requestError));
       if (requestError instanceof ApiError && requestError.status === 401) dispatch(clearSession());
     } finally {
@@ -515,6 +667,7 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
     done: tasks.filter((task) => task.status === 'Done').length,
   }), [tasks]);
   const workflowTab = columns.length + 1;
+  const adminOverviewTab = workflowTab + 1;
   const selectedStatus = tab > 0 && tab <= columns.length ? columns[tab - 1] : null;
   const draggingTask = tasks.find((task) => task._id === draggingTaskId);
   const canDropInColumn = (status: TaskStatus) => draggingTask
@@ -541,9 +694,63 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
           <ThemeToggle themeMode={themeMode} onToggleTheme={onToggleTheme} />
           <Chip label={session?.user?.role.replaceAll('_', ' ')} size="small" variant="outlined" sx={{ mr: 1 }} />
           <Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' }, mr: 1 }}>{session?.user?.name}</Typography>
+          <IconButton
+            aria-label={`Assigned tasks: ${assignedTasks.length}`}
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(notificationAnchorEl)}
+            aria-controls={notificationAnchorEl ? 'assigned-tasks-panel' : undefined}
+            onClick={(event) => setNotificationAnchorEl(event.currentTarget)}
+          >
+            <Badge badgeContent={assignedTasks.length} color="error" max={99}>
+              <NotificationsNoneRoundedIcon />
+            </Badge>
+          </IconButton>
           <IconButton aria-label="Sign out" onClick={() => dispatch(clearSession())}><LogoutRoundedIcon /></IconButton>
         </Toolbar>
       </AppBar>
+
+      <Popover
+        id="assigned-tasks-panel"
+        open={Boolean(notificationAnchorEl)}
+        anchorEl={notificationAnchorEl}
+        onClose={() => setNotificationAnchorEl(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+      >
+        <Box role="dialog" aria-labelledby="assigned-tasks-title" sx={{ width: { xs: 300, sm: 380 }, maxHeight: 'min(70vh, 520px)', overflowY: 'auto', p: 2 }}>
+          <Typography id="assigned-tasks-title" variant="subtitle1" fontWeight={700}>Assigned tasks</Typography>
+          {busy ? (
+            <Box display="flex" justifyContent="center" py={3}><CircularProgress size={22} /></Box>
+          ) : tasksLoadFailed ? (
+            <Typography color="error" variant="body2" py={2}>Assigned tasks could not be loaded.</Typography>
+          ) : assignedTasks.length === 0 ? (
+            <Typography color="text.secondary" variant="body2" py={2}>No tasks assigned</Typography>
+          ) : (
+            <List disablePadding sx={{ mt: 1 }}>
+              {assignedTasks.map((task) => {
+                const projectName = typeof task.project === 'string' ? 'Project' : task.project.name;
+                return (
+                  <ListItemButton
+                    key={task._id}
+                    onClick={() => {
+                      setSelectedTask(task);
+                      setNotificationAnchorEl(null);
+                    }}
+                    sx={{ alignItems: 'flex-start', borderRadius: 1, px: 1, py: 1.25 }}
+                  >
+                    <ListItemText
+                      primary={`${task.number} · ${task.title}`}
+                      secondary={`${projectName} · ${task.status}`}
+                      primaryTypographyProps={{ variant: 'body2', fontWeight: 600 }}
+                      secondaryTypographyProps={{ variant: 'caption' }}
+                    />
+                  </ListItemButton>
+                );
+              })}
+            </List>
+          )}
+        </Box>
+      </Popover>
 
       <Container maxWidth="xl" sx={{ py: 4 }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={2} mb={4}>
@@ -567,9 +774,12 @@ function Dashboard({ themeMode, onToggleTheme }: ThemeProps) {
             <Tab label="All tasks" />
             {columns.map((column) => <Tab key={column} label={column} />)}
             <Tab label="Workflow" />
+            {session?.user.role === 'organization_admin' && <Tab label="Admin overview" />}
           </Tabs>
           <Divider />
-          {tab === workflowTab ? <WorkflowDiagram /> : busy ? <Box className="loading-state"><CircularProgress /></Box> : tasks.length === 0 ? (
+          {tab === workflowTab ? <WorkflowDiagram /> : tab === adminOverviewTab && session?.user.role === 'organization_admin' ? (
+            busy ? <Box className="loading-state"><CircularProgress /></Box> : <AdminOverview projects={projects} tasks={tasks} users={users} />
+          ) : busy ? <Box className="loading-state"><CircularProgress /></Box> : tasks.length === 0 ? (
             <Box className="empty-state"><AssignmentOutlinedIcon color="disabled" sx={{ fontSize: 44 }} /><Typography variant="h6" mt={1}>Your board is ready</Typography><Typography color="text.secondary" mb={2}>Create a project, then add your first task.</Typography>{projects.length > 0 && <Button variant="contained" onClick={() => setDialog('task')}>Create first task</Button>}</Box>
           ) : (
             <Box className="board-grid">
